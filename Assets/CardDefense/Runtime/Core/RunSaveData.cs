@@ -90,6 +90,7 @@ namespace CardDefense.Core
         public bool IsFusionResult;
         public float BaseDamage;
         public int FusionCoreCardCount;
+        public string FusionRankLabel;
     }
 
     [Serializable]

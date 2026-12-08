@@ -191,8 +191,8 @@ namespace CardDefense.UI
                 typeof(Image), typeof(Button));
             objectRoot.transform.SetParent(canvas, false);
             RectTransform rect = objectRoot.GetComponent<RectTransform>();
-            rect.anchorMin = new Vector2(0.035f, 0.785f);
-            rect.anchorMax = new Vector2(0.43f, 0.885f);
+            rect.anchorMin = new Vector2(0.035f, 0.80f);
+            rect.anchorMax = new Vector2(0.60f, 0.90f);
             rect.offsetMin = Vector2.zero;
             rect.offsetMax = Vector2.zero;
             Image image = objectRoot.GetComponent<Image>();

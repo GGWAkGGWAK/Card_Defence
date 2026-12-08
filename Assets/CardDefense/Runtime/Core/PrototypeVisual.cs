@@ -16,11 +16,22 @@ namespace CardDefense.Core
         private SpriteRenderer monsterAura;
         private TextMesh label;
         private TextMesh handLabel;
+        private TextMesh fusionLabel;
+        private LineRenderer selectionOutline;
+        private LineRenderer tierFrame;
+        private LineRenderer fusionRing;
+        private TextMesh tierLabel;
+        private Color tierColor;
+        private float fusionPulse;
+        public int CardVisualTier { get; private set; }
+        public bool IsFusionRevealPlaying => fusionPulse > 0f;
+        private static Font cardFont;
         private Color cardColor;
         private Color cardBaseTint = Color.white;
         private bool monsterMode;
         private Vector3 monsterScale;
         private float animationPhase;
+        private float locomotionTime;
         private float hitFlashTimer;
         private float attackPulseTimer;
         private float spawnAnimationTimer;
@@ -59,6 +70,9 @@ namespace CardDefense.Core
             if (artMaterial != null) spriteRenderer.sharedMaterial = artMaterial;
             spriteRenderer.color = Color.white;
             monsterMode = true;
+            placementSlotMode = false;
+            spriteRenderer.flipX = false;
+            locomotionTime = 0f;
             monsterArchetype = archetype;
             ConfigureMonsterAura(archetype);
             animationPhase = Random.value * Mathf.PI * 2f;
@@ -130,10 +144,14 @@ namespace CardDefense.Core
             spriteRenderer.color = highlighted ? placementHighlightColor : color;
         }
 
-        public void SetCard(PlayingCard card, PokerHand hand, bool isFusionResult)
+        public void SetCard(PlayingCard card, PokerHand hand, bool isFusionResult, string fusionRankLabel = null)
         {
             EnsureReady();
             monsterMode = false;
+            attackPulseTimer = 0f;
+            fusionPulse = 0f;
+            if (fusionRing != null) fusionRing.enabled = false;
+            if (selectionOutline != null) selectionOutline.enabled = false;
             if (monsterAura != null) monsterAura.enabled = false;
             deathAnimationTimer = 0f;
             spawnAnimationTimer = 0f;
@@ -143,7 +161,7 @@ namespace CardDefense.Core
                 ? new Color(1f, 0.93f, 0.93f, 1f)
                 : new Color(0.92f, 0.96f, 1f, 1f);
             cardBaseTint = isFusionResult
-                ? new Color(1f, 0.86f, 0.52f, 1f)
+                ? new Color(1f, 0.96f, 0.83f, 1f)
                 : Color.white;
             spriteRenderer.color = cardBaseTint;
             spriteRenderer.sortingOrder = 3;
@@ -153,10 +171,14 @@ namespace CardDefense.Core
             Color ink = card.Suit == CardSuit.Heart || card.Suit == CardSuit.Diamond
                 ? new Color(0.68f, 0.04f, 0.07f, 1f)
                 : new Color(0.03f, 0.09f, 0.14f, 1f);
-            label = EnsureCardText(label, "CardLabel", new Vector3(0f, 0.12f, -0.1f),
-                50, 0.115f, spriteRenderer.sortingOrder + 2);
-            handLabel = EnsureCardText(handLabel, "CardHandLabel", new Vector3(0f, -0.34f, -0.1f),
-                24, 0.07f, spriteRenderer.sortingOrder + 3);
+            label = EnsureCardText(label, "CardLabel", new Vector3(0f, 0.15f, -0.1f),
+                64, 0.14f, spriteRenderer.sortingOrder + 2);
+            handLabel = EnsureCardText(handLabel, "CardHandLabel", new Vector3(0f, -0.13f, -0.1f),
+                36, 0.075f, spriteRenderer.sortingOrder + 3);
+            fusionLabel = EnsureCardText(fusionLabel, "CardFusionLabel", new Vector3(0f, -0.34f, -0.1f),
+                28, 0.046f, spriteRenderer.sortingOrder + 3);
+            fusionLabel.text = isFusionResult ? "완성" : "기본";
+            fusionLabel.color = new Color(0.2f, 0.24f, 0.24f, 1f);
             label.color = ink;
             handLabel.color = isFusionResult
                 ? new Color(0.47f, 0.25f, 0.015f, 1f)
@@ -165,14 +187,100 @@ namespace CardDefense.Core
             bool suitDefinesFusion = hand == PokerHand.Flush || hand == PokerHand.StraightFlush ||
                                      hand == PokerHand.RoyalStraightFlush;
             string suit = !isFusionResult || suitDefinesFusion ? SuitText(card.Suit) : string.Empty;
-            label.text = RankText(card.Rank) + suit;
-            handLabel.text = PokerHandInfo.ShortName(hand) + (isFusionResult ? " ★" : string.Empty);
+            label.text = (isFusionResult && !string.IsNullOrEmpty(fusionRankLabel)
+                ? fusionRankLabel : RankText(card.Rank)) + suit;
+            if (label.text.Length > 4) label.characterSize = 0.1f;
+            handLabel.text = hand == PokerHand.StraightFlush ? "스트레이트\n플러시" :
+                hand == PokerHand.RoyalStraightFlush ? "로열 스트레이트\n플러시" : PokerHandInfo.KoreanName(hand);
+            if (hand == PokerHand.RoyalStraightFlush) handLabel.characterSize = 0.06f;
+            ConfigureCardTier(hand, isFusionResult);
+            FitCardText(label, 0.55f, 0.34f);
+            FitCardText(handLabel, 0.57f, 0.18f);
+            FitCardText(fusionLabel, 0.54f, 0.10f);
+            FitCardText(tierLabel, 0.52f, 0.08f);
+        }
+
+        private static void FitCardText(TextMesh text, float width, float height)
+        {
+            text.transform.localScale = Vector3.one;
+            text.font.RequestCharactersInTexture(text.text, text.fontSize, text.fontStyle);
+            Vector3 bounds = text.GetComponent<MeshRenderer>().localBounds.size;
+            float scale = Mathf.Min(1f, width / Mathf.Max(bounds.x, 0.001f),
+                height / Mathf.Max(bounds.y, 0.001f));
+            text.transform.localScale = Vector3.one * scale;
+        }
+
+        private void ConfigureCardTier(PokerHand hand, bool fusion)
+        {
+            CardVisualTier = fusion ? (int)hand + 1 : 0;
+            tierColor = fusion ? CardDefense.Combat.CombatEffectSystem.HandColor(hand) : Color.gray;
+            if (tierFrame == null) tierFrame = CreateTierLine("CardTierFrame");
+            tierFrame.enabled = fusion;
+            tierFrame.startColor = tierFrame.endColor = tierColor;
+            tierFrame.startWidth = tierFrame.endWidth = hand >= PokerHand.StraightFlush ? 0.026f : 0.016f;
+            // Clipped corners distinguish the grade frame from the rectangular selection outline.
+            tierFrame.positionCount = 8;
+            tierFrame.SetPositions(new[] { new Vector3(-0.27f,-0.5f), new Vector3(0.27f,-0.5f),
+                new Vector3(0.33f,-0.44f), new Vector3(0.33f,0.44f), new Vector3(0.27f,0.5f),
+                new Vector3(-0.27f,0.5f), new Vector3(-0.33f,0.44f), new Vector3(-0.33f,-0.44f) });
+            tierLabel = EnsureCardText(tierLabel, "CardTierLabel", new Vector3(0f,0.39f,-0.1f),
+                28, 0.045f, 6);
+            tierLabel.text = fusion ? CardVisualTier.ToString("00") + " 등급" : string.Empty;
+            tierLabel.color = new Color(0.12f,0.18f,0.2f,1f);
+        }
+
+        private LineRenderer CreateTierLine(string name)
+        {
+            var child = new GameObject(name);
+            child.transform.SetParent(transform, false);
+            var line = child.AddComponent<LineRenderer>();
+            line.sharedMaterial = spriteRenderer.sharedMaterial;
+            line.useWorldSpace = false;
+            line.loop = true;
+            line.sortingOrder = 4;
+            return line;
+        }
+
+        public void PlayFusionReveal()
+        {
+            if (CardVisualTier == 0 || monsterMode) return;
+            if (fusionRing == null)
+            {
+                fusionRing = CreateTierLine("CardFusionRing");
+                fusionRing.positionCount = 16;
+                for (int i = 0; i < 16; i++)
+                {
+                    float angle = i * Mathf.PI * 2f / 16f;
+                    fusionRing.SetPosition(i, new Vector3(Mathf.Cos(angle) * 0.38f, Mathf.Sin(angle) * 0.56f));
+                }
+            }
+            fusionPulse = 0.7f;
+            fusionRing.transform.localScale = Vector3.one;
+            fusionRing.startColor = fusionRing.endColor = tierColor;
+            fusionRing.startWidth = fusionRing.endWidth = 0.035f;
+            fusionRing.enabled = true;
         }
 
         public void SetSelected(bool selected)
         {
             EnsureReady();
-            spriteRenderer.color = selected ? new Color(1f, 0.72f, 0.16f, 1f) : cardBaseTint;
+            spriteRenderer.color = cardBaseTint;
+            if (selectionOutline == null)
+            {
+                var outline = new GameObject("CardSelectionOutline");
+                outline.transform.SetParent(transform, false);
+                selectionOutline = outline.AddComponent<LineRenderer>();
+                selectionOutline.sharedMaterial = spriteRenderer.sharedMaterial;
+                selectionOutline.useWorldSpace = false;
+                selectionOutline.loop = true;
+                selectionOutline.positionCount = 4;
+                selectionOutline.SetPositions(new[] { new Vector3(-0.37f, -0.55f), new Vector3(-0.37f, 0.55f),
+                    new Vector3(0.37f, 0.55f), new Vector3(0.37f, -0.55f) });
+                selectionOutline.startWidth = selectionOutline.endWidth = 0.025f;
+                selectionOutline.startColor = selectionOutline.endColor = new Color(0.05f, 0.85f, 0.9f);
+                selectionOutline.sortingOrder = 4;
+            }
+            selectionOutline.enabled = selected;
             cardRestScale = selected ? new Vector3(0.9f, 1.17f, 1f) : new Vector3(0.8f, 1.05f, 1f);
             transform.localScale = cardRestScale;
         }
@@ -203,6 +311,16 @@ namespace CardDefense.Core
             }
             if (!monsterMode)
             {
+                if (fusionPulse > 0f)
+                {
+                    fusionPulse = Mathf.Max(0f, fusionPulse - Time.unscaledDeltaTime);
+                    float progress = 1f - fusionPulse / 0.7f;
+                    fusionRing.transform.localScale = Vector3.one * Mathf.Lerp(1f, 1.55f, progress);
+                    Color glow = tierColor;
+                    glow.a = 1f - progress;
+                    fusionRing.startColor = fusionRing.endColor = glow;
+                    fusionRing.enabled = fusionPulse > 0f;
+                }
                 if (attackPulseTimer <= 0f) return;
                 attackPulseTimer -= Time.deltaTime;
                 float normalized = 1f - Mathf.Clamp01(attackPulseTimer / 0.12f);
@@ -220,11 +338,34 @@ namespace CardDefense.Core
                 float normalized = 1f - Mathf.Clamp01(deathAnimationTimer / deathAnimationDuration);
                 float remaining = 1f - normalized;
                 float stretch = 1f + Mathf.Sin(normalized * Mathf.PI) * 0.22f;
-                transform.localScale = new Vector3(monsterScale.x * remaining * stretch,
-                    monsterScale.y * remaining * (2f - stretch), 1f);
+                // Heavy enemies collapse, spirits dissolve vertically, gold enemies tumble.
+                float deathX = remaining * stretch;
+                float deathY = remaining * (2f - stretch);
+                float deathSpin = 105f;
+                if (monsterArchetype == MonsterArchetype.Tank)
+                {
+                    deathX = Mathf.Lerp(1f, 1.12f, normalized);
+                    deathY = remaining * remaining;
+                    deathSpin = 8f;
+                }
+                else if (monsterArchetype == MonsterArchetype.Fast)
+                {
+                    deathX = remaining * remaining;
+                    deathY = 1f + normalized * 0.28f;
+                    deathSpin = 0f;
+                }
+                else if (monsterArchetype == MonsterArchetype.Gold) deathSpin = 160f;
+                else if (monsterArchetype == MonsterArchetype.Boss)
+                {
+                    deathX = Mathf.Lerp(1f, 0.75f, normalized);
+                    deathY = remaining;
+                    deathSpin = 18f;
+                }
+                transform.localScale = new Vector3(monsterScale.x * deathX,
+                    monsterScale.y * deathY, 1f);
                 float spinDirection = moveDirection.x < 0f ? 1f : -1f;
                 transform.localRotation = Quaternion.Euler(0f, 0f,
-                    spinDirection * Mathf.Lerp(0f, 105f, normalized));
+                    spinDirection * Mathf.Lerp(0f, deathSpin, normalized));
                 spriteRenderer.color = new Color(1f, Mathf.Lerp(0.48f, 0.08f, normalized),
                     Mathf.Lerp(0.32f, 0.05f, normalized), remaining);
                 if (monsterAura != null)
@@ -266,7 +407,16 @@ namespace CardDefense.Core
                     break;
             }
 
-            float wave = Mathf.Sin(Time.time * frequency + animationPhase);
+            // Cap cosmetic locomotion at 2x; gameplay, spawn and death keep their simulation timing.
+            locomotionTime += Mathf.Min(deltaTime, Time.unscaledDeltaTime * 2f);
+            float phase = locomotionTime * frequency + animationPhase;
+            float wave = Mathf.Sin(phase);
+            if (monsterArchetype == MonsterArchetype.Tank)
+                wave = Mathf.Pow(Mathf.Abs(wave), 6f) * 2f - 1f;
+            else if (monsterArchetype == MonsterArchetype.Gold)
+                wave = Mathf.Abs(wave) * 2f - 1f;
+            else if (monsterArchetype == MonsterArchetype.Fast)
+                wave = Mathf.Sin(phase * 0.6f);
             float verticalPulse = 1f + wave * bounceAmount;
             float horizontalPulse = 1f - wave * bounceAmount * 0.45f;
             float hitKick = 0f;
@@ -274,6 +424,8 @@ namespace CardDefense.Core
             {
                 hitFlashTimer -= deltaTime;
                 hitKick = Mathf.Sin(Mathf.Clamp01(hitFlashTimer / 0.09f) * Mathf.PI) * 0.18f;
+                if (monsterArchetype == MonsterArchetype.Tank) hitKick *= 0.35f;
+                else if (monsterArchetype == MonsterArchetype.Boss) hitKick *= 0.5f;
                 spriteRenderer.color = new Color(1f, 0.32f, 0.22f, 1f);
             }
             else if (monsterArchetype == MonsterArchetype.Gold)
@@ -384,10 +536,14 @@ namespace CardDefense.Core
             current.characterSize = characterSize;
             current.fontSize = fontSize;
             current.fontStyle = FontStyle.Bold;
+            if (cardFont == null) cardFont = Font.CreateDynamicFontFromOSFont(
+                new[] { "Noto Sans CJK KR", "Noto Sans KR", "Malgun Gothic", "Arial" }, 48);
+            current.font = cardFont;
 
             // SpriteRenderer.sortingOrder takes precedence over distance. The explicit
             // order keeps identifiers visible over both normal and gold fusion faces.
             MeshRenderer renderer = current.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = cardFont.material;
             renderer.sortingLayerID = spriteRenderer.sortingLayerID;
             renderer.sortingOrder = sortingOrder;
             return current;

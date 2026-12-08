@@ -150,8 +150,8 @@ namespace CardDefense.UI
             if (showSettings)
             {
                 titleText.text = "게임 설정";
-                contentText.text = "v" + Application.version + "  ·  " + SystemInfo.systemMemorySize +
-                                   "MB  ·  설정은 기기에 자동 저장됩니다.";
+                contentText.text = "v" + Application.version +
+                    (Application.productName == "Card Defense QA" ? "  ·  검수 전용 저장" : "  ·  설정 자동 저장");
                 RefreshSettingsLabels();
             }
             else if (page == GuidePage.PokerHands)
@@ -254,7 +254,7 @@ namespace CardDefense.UI
                 new Vector2(0.10f, 0.15f), new Vector2(0.90f, 0.22f), font,
                 new Color(0.72f, 0.42f, 0.1f, 1f));
             closeButton = CreateButton(panel.transform, "SettingsCloseButton", "닫기 / 설정으로",
-                new Vector2(0.24f, 0.045f), new Vector2(0.76f, 0.125f), font,
+                new Vector2(0.24f, 0.065f), new Vector2(0.76f, 0.14f), font,
                 new Color(0.78f, 0.16f, 0.2f, 1f));
 
             bgmButton.onClick.AddListener(ToggleBgm);

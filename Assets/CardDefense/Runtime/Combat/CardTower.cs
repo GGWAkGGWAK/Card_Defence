@@ -22,6 +22,13 @@ namespace CardDefense.Combat
         public string CombatTrait => profile.KoreanTrait;
         public int FusionCoreCardCount { get; private set; }
         public float SavedBaseDamage => baseDamage;
+        public string FusionRankLabel { get; private set; }
+
+        public void SetFusionRankLabel(string text)
+        {
+            FusionRankLabel = IsFusionResult ? text : null;
+            if (visual != null) visual.SetCard(Card, Hand, IsFusionResult, FusionRankLabel);
+        }
 
         private MonsterSystem monsters;
         private Monster target;
@@ -46,6 +53,7 @@ namespace CardDefense.Combat
             Card = card;
             Hand = hand;
             IsFusionResult = isFusionResult;
+            FusionRankLabel = null;
             SlotIndex = slotIndex;
             monsters = monsterSystem;
             progression = progressionService;

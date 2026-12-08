@@ -31,6 +31,7 @@ namespace CardDefense.Combat
 
         private readonly Queue<CardTower> available = new Queue<CardTower>(32);
         private readonly List<CardTower> selected = new List<CardTower>(5);
+        private readonly PlayingCard[] previewCards = new PlayingCard[5];
         private CardTower prefab;
         private Transform[] slots;
         private CardTower[] placedBySlot;
@@ -275,7 +276,10 @@ namespace CardDefense.Combat
             CardTower resultTower = SpawnTower(fusion.RepresentativeCard, evaluated, true, outputSlot,
                 fusion.BaseDamage, fusion.CoreCardCount);
             focusedTower = resultTower;
+            resultTower.SetFusionRankLabel(PokerFusionCombatCalculator.BuildRankLabel(cards, evaluated));
             resultTower.SetSelected(true);
+            var mergedVisual = resultTower.GetComponent<PrototypeVisual>();
+            if (mergedVisual != null) mergedVisual.PlayFusionReveal();
             SelectionChanged?.Invoke();
             CardsMerged?.Invoke(evaluated);
             MessageChanged?.Invoke("합성 성공: " + PokerHandInfo.KoreanName(evaluated) + " (재합성 불가)");
@@ -386,13 +390,22 @@ namespace CardDefense.Combat
         {
             if (selected.Count != 5) return "합성 미리보기: 5장을 선택하세요";
             if (SelectedCardsContainExactDuplicate()) return "합성 불가: 동일 카드 중복";
-            PlayingCard[] cards = new PlayingCard[5];
-            for (int i = 0; i < selected.Count; i++) cards[i] = selected[i].Card;
-            PokerHand hand = PokerHandEvaluator.Evaluate(cards);
-            PokerFusionCombatResult fusion = PokerFusionCombatCalculator.Calculate(config, cards, hand);
+            PokerHand hand = EvaluateSelectedHand();
+            PokerFusionCombatResult fusion = PokerFusionCombatCalculator.Calculate(config, previewCards, hand);
             return "예상 " + PokerHandInfo.KoreanName(hand) + " · 대표 " +
                    CardDisplayName(fusion.RepresentativeCard) + " · 기본 공격 " +
                    fusion.BaseDamage.ToString("0.0") + " · 핵심 " + fusion.CoreCardCount + "장";
+        }
+
+        public string GetMergePreviewHandName()
+        {
+            return CanMergeSelection ? PokerHandInfo.KoreanName(EvaluateSelectedHand()) : string.Empty;
+        }
+
+        private PokerHand EvaluateSelectedHand()
+        {
+            for (int i = 0; i < previewCards.Length; i++) previewCards[i] = selected[i].Card;
+            return PokerHandEvaluator.Evaluate(previewCards);
         }
 
         public string GetTowerDetail(CardTower tower)
@@ -437,7 +450,8 @@ namespace CardDefense.Combat
                     Hand = tower.Hand,
                     IsFusionResult = tower.IsFusionResult,
                     BaseDamage = tower.SavedBaseDamage,
-                    FusionCoreCardCount = tower.FusionCoreCardCount
+                    FusionCoreCardCount = tower.FusionCoreCardCount,
+                    FusionRankLabel = tower.FusionRankLabel
                 });
             }
             return snapshots;
@@ -451,8 +465,9 @@ namespace CardDefense.Combat
                 CardTowerSnapshot snapshot = snapshots[i];
                 if (snapshot.SlotIndex < 0 || snapshot.SlotIndex >= placedBySlot.Length ||
                     placedBySlot[snapshot.SlotIndex] != null) continue;
-                SpawnTower(snapshot.Card, snapshot.Hand, snapshot.IsFusionResult, snapshot.SlotIndex,
+                CardTower restored = SpawnTower(snapshot.Card, snapshot.Hand, snapshot.IsFusionResult, snapshot.SlotIndex,
                     snapshot.BaseDamage, snapshot.FusionCoreCardCount);
+                restored.SetFusionRankLabel(snapshot.FusionRankLabel);
             }
             SelectionChanged?.Invoke();
         }

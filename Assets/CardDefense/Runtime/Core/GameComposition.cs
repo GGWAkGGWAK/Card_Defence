@@ -9,6 +9,9 @@ namespace CardDefense.Core
 {
     public sealed class GameComposition : MonoBehaviour
     {
+#if UNITY_EDITOR
+        public static bool EditorUseLegacyRules;
+#endif
         [SerializeField] private GameBalanceConfig config;
         [SerializeField] private LoopPath path;
         [SerializeField] private Monster monsterPrefab;
@@ -88,6 +91,21 @@ namespace CardDefense.Core
             Time.timeScale = 1f;
             SafeAreaFitter safeArea = hud.GetComponentInChildren<SafeAreaFitter>(true);
             Transform uiRoot = safeArea != null ? safeArea.Content : hud.transform;
+#if UNITY_EDITOR
+            if (!EditorUseLegacyRules)
+#endif
+            {
+                waves.enabled = false;
+                summon.enabled = false;
+                monsters.enabled = false;
+                towers.enabled = false;
+                hud.enabled = false;
+                foreach (Transform slot in placementSlots) slot.gameObject.SetActive(false);
+                var session = gameObject.AddComponent<ProbabilityDefenseSession>();
+                session.Configure(path, monsterPool, monsterPrefab, towerPrefab, uiRoot, messageText.font, config);
+                return;
+            }
+#if UNITY_EDITOR
             path.EnableViewportSafety(Camera.main, 1.05f, 0.9f);
             VisualAssetLibrary.CreateArenaBackground();
             economy.Configure(config);
@@ -118,11 +136,13 @@ namespace CardDefense.Core
             RunSaveService runSave = gameObject.AddComponent<RunSaveService>();
             runSave.Configure(economy, progression, modifiers, statistics, summon, monsters, waves, growth,
                 bossQuest);
+            GameSettingsService settings = gameObject.AddComponent<GameSettingsService>();
+            settings.Configure(summon, progression, waves, growth, effects);
             hud.Configure(goldText, roundText, monsterText, messageText, selectionText, threatText,
                 summonButton, mergeButton, upgradeButton, sellButton, restartButton,
                 speedButton,
                 economy, waves, monsters, summon, towers, config, statistics, profile, growth, modifiers,
-                runSave);
+                runSave, settings);
             RunResultController result = hud.gameObject.AddComponent<RunResultController>();
             result.Configure(uiRoot, messageText != null ? messageText.font : null,
                 waves, statistics, profile);
@@ -131,8 +151,6 @@ namespace CardDefense.Core
             TutorialController tutorial = hud.gameObject.AddComponent<TutorialController>();
             tutorial.Configure(uiRoot, messageText != null ? messageText.font : null, startup,
                 summon, progression, hud, summonButton, mergeButton, upgradeButton, speedButton);
-            GameSettingsService settings = gameObject.AddComponent<GameSettingsService>();
-            settings.Configure(summon, progression, waves, growth, effects);
             PerformanceManager performance = gameObject.AddComponent<PerformanceManager>();
             performance.Configure(effects);
             SettingsGuideController settingsUi = hud.gameObject.AddComponent<SettingsGuideController>();
@@ -144,6 +162,7 @@ namespace CardDefense.Core
             presentation.Configure(uiRoot, messageText != null ? messageText.font : null, summon, waves);
             UiThemeController theme = hud.gameObject.AddComponent<UiThemeController>();
             theme.Configure(uiRoot);
+#endif
         }
 
         private void OnDestroy()

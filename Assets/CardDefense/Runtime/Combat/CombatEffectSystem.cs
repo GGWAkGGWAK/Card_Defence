@@ -83,7 +83,7 @@ namespace CardDefense.Combat
                 line.useWorldSpace = true;
                 line.startWidth = 0.075f;
                 line.endWidth = 0.025f;
-                line.sortingOrder = 20;
+                line.sortingOrder = 1000;
                 line.enabled = false;
                 beams[i] = new BeamEffect(line);
 
@@ -91,7 +91,7 @@ namespace CardDefense.Combat
                 projectileObject.transform.SetParent(transform, false);
                 SpriteRenderer projectileRenderer = projectileObject.AddComponent<SpriteRenderer>();
                 projectileRenderer.sprite = projectileSprite;
-                projectileRenderer.sortingOrder = 24;
+                projectileRenderer.sortingOrder = 1010;
                 projectileRenderer.enabled = false;
                 projectiles[i] = new ProjectileEffect(projectileRenderer);
 
@@ -99,7 +99,7 @@ namespace CardDefense.Combat
                 impactObject.transform.SetParent(transform, false);
                 SpriteRenderer impactRenderer = impactObject.AddComponent<SpriteRenderer>();
                 impactRenderer.sprite = impactSprite;
-                impactRenderer.sortingOrder = 22;
+                impactRenderer.sortingOrder = 1020;
                 impactRenderer.enabled = false;
                 impacts[i] = new ImpactEffect(impactRenderer);
 
@@ -111,7 +111,7 @@ namespace CardDefense.Combat
                 text.fontSize = 42;
                 text.characterSize = 0.075f;
                 text.fontStyle = FontStyle.Bold;
-                text.GetComponent<MeshRenderer>().sortingOrder = 30;
+                text.GetComponent<MeshRenderer>().sortingOrder = 1030;
                 damageObject.SetActive(false);
                 damageTexts[i] = new DamageTextEffect(text);
             }
@@ -125,7 +125,7 @@ namespace CardDefense.Combat
                 text.fontSize = 42;
                 text.characterSize = 0.075f;
                 text.fontStyle = FontStyle.Bold;
-                text.GetComponent<MeshRenderer>().sortingOrder = 31;
+                text.GetComponent<MeshRenderer>().sortingOrder = 1040;
                 rewardObject.SetActive(false);
                 rewardTexts[i] = new DamageTextEffect(text);
             }
@@ -236,11 +236,13 @@ namespace CardDefense.Combat
         public void PlayAttackFeedback(Vector3 from, Vector3 to, float damageAmount, bool critical,
             PokerHand hand, CardSuit suit)
         {
-            LaunchProjectile(from, to, critical, hand, suit, damageAmount, true);
+            // Towers resolve damage immediately. Use a hitscan streak, not a delayed cosmetic hit.
+            LaunchProjectile(from, to, critical, hand, suit, damageAmount, false, true);
+            PlayDamageNumber(to, damageAmount, critical);
         }
 
         private void LaunchProjectile(Vector3 from, Vector3 to, bool critical, PokerHand hand,
-            CardSuit suit, float damageAmount, bool deferImpact)
+            CardSuit suit, float damageAmount, bool deferImpact, bool instant = false)
         {
             if (beams == null || beams.Length == 0) return;
             LastPlayedHand = hand;
@@ -252,26 +254,29 @@ namespace CardDefense.Combat
                 : Color.Lerp(suitColor, HandColor(hand), handBlend);
             LastProjectileColor = color;
 
-            ProjectileEffect projectile = projectiles[nextProjectile];
-            nextProjectile = (nextProjectile + 1) % projectiles.Length;
-            projectile.Start = from;
-            projectile.End = to;
-            projectile.Color = color;
-            projectile.Duration = critical ? 0.13f : hand >= PokerHand.Straight ? 0.16f : 0.19f;
-            projectile.Remaining = projectile.Duration;
-            projectile.ArcHeight = Vector3.Distance(from, to) * (critical ? 0.11f : 0.07f);
-            projectile.Size = critical ? 0.34f : hand >= PokerHand.FullHouse ? 0.28f : 0.22f;
-            projectile.SpinSpeed = suit == CardSuit.Heart ? 360f : 620f;
-            projectile.Renderer.transform.position = from;
-            projectile.Renderer.transform.localRotation = Quaternion.identity;
-            projectile.Renderer.transform.localScale = Vector3.one * projectile.Size;
-            projectile.Renderer.color = color;
-            projectile.Renderer.enabled = true;
-            projectile.TriggerImpact = deferImpact;
-            projectile.Critical = critical;
-            projectile.Hand = hand;
-            projectile.DamageAmount = damageAmount;
-            ActiveProjectileCount++;
+            if (!instant)
+            {
+                ProjectileEffect projectile = projectiles[nextProjectile];
+                nextProjectile = (nextProjectile + 1) % projectiles.Length;
+                projectile.Start = from;
+                projectile.End = to;
+                projectile.Color = color;
+                projectile.Duration = critical ? 0.13f : hand >= PokerHand.Straight ? 0.16f : 0.19f;
+                projectile.Remaining = projectile.Duration;
+                projectile.ArcHeight = Vector3.Distance(from, to) * (critical ? 0.11f : 0.07f);
+                projectile.Size = critical ? 0.34f : hand >= PokerHand.FullHouse ? 0.28f : 0.22f;
+                projectile.SpinSpeed = suit == CardSuit.Heart ? 360f : 620f;
+                projectile.Renderer.transform.position = from;
+                projectile.Renderer.transform.localRotation = Quaternion.identity;
+                projectile.Renderer.transform.localScale = Vector3.one * projectile.Size;
+                projectile.Renderer.color = color;
+                projectile.Renderer.enabled = true;
+                projectile.TriggerImpact = deferImpact;
+                projectile.Critical = critical;
+                projectile.Hand = hand;
+                projectile.DamageAmount = damageAmount;
+                ActiveProjectileCount++;
+            }
 
             BeamEffect beam = beams[nextBeam];
             nextBeam = (nextBeam + 1) % beams.Length;
@@ -299,6 +304,7 @@ namespace CardDefense.Combat
             impact.Critical = critical;
             impact.Duration = critical ? 0.24f : 0.16f;
             impact.Remaining = impact.Duration;
+            impact.Renderer.transform.localScale = Vector3.one * (critical ? 0.18f : 0.12f);
             impact.Renderer.color = color;
             impact.Renderer.enabled = true;
             ActiveImpactCount++;
@@ -337,6 +343,7 @@ namespace CardDefense.Combat
                 : Mathf.Max(1, Mathf.RoundToInt(amount)).ToString();
             damage.Text.color = damage.Color;
             damage.Text.transform.position = damage.Start;
+            damage.Text.transform.localScale = Vector3.one * (critical ? 1.65f : 1.15f);
             damage.Text.gameObject.SetActive(true);
             if (critical)
             {

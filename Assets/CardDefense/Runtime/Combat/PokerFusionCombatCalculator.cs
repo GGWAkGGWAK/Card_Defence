@@ -19,6 +19,29 @@ namespace CardDefense.Combat
 
     public static class PokerFusionCombatCalculator
     {
+        public static string BuildRankLabel(PlayingCard[] cards, PokerHand hand)
+        {
+            CardRank primary = FindPrimaryRank(cards, hand);
+            string text = RankLabel(primary);
+            if (hand != PokerHand.TwoPair && hand != PokerHand.FullHouse) return text;
+            for (int rank = (int)CardRank.Ace; rank >= (int)CardRank.Two; rank--)
+                if ((CardRank)rank != primary && CountRank(cards, (CardRank)rank) == 2)
+                    return text + " / " + RankLabel((CardRank)rank);
+            return text;
+        }
+
+        private static string RankLabel(CardRank rank)
+        {
+            switch (rank)
+            {
+                case CardRank.Ace: return "A";
+                case CardRank.King: return "K";
+                case CardRank.Queen: return "Q";
+                case CardRank.Jack: return "J";
+                default: return ((int)rank).ToString();
+            }
+        }
+
         public static PokerFusionCombatResult Calculate(GameBalanceConfig config, PlayingCard[] cards,
             PokerHand hand)
         {
