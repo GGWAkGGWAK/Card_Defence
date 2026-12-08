@@ -15,10 +15,8 @@ namespace CardDefense.Core
             public CardSuit suit;
         }
 
-        private readonly System.Collections.Generic.List<RewardPiece> rewards =
-            new System.Collections.Generic.List<RewardPiece>();
         private Enemy regularBoss, missionBoss;
-        private bool bossCleared, bossRewardPending, placingReward;
+        private bool bossCleared, bossRewardPending;
         private int missionWins, missionStarts, missionRisk;
         private float missionTime = -1f, missionCooldown = 25f;
         private int reinforcements, reinforcementIndex, reinforcementRound;
@@ -44,7 +42,7 @@ namespace CardDefense.Core
         private void CreditDefeat(Enemy enemy)
         {
             kills++;
-            int credit = Rules.CreditKills(ref rewardProgress, 1);
+            int credit = Rules.CreditKills(ref rewardProgress, 1, ref bonusGoldRewards);
             gold += credit;
             if (credit > 0) effects.PlayGoldReward(enemy.Monster.transform.position, credit);
             if (enemy == regularBoss)
@@ -52,7 +50,7 @@ namespace CardDefense.Core
                 regularBoss = null;
                 bossCleared = bossRewardPending = true;
                 bossesKilled++;
-                CancelPreview();
+                ClearSelection();
                 helpPanel.SetActive(false);
                 Time.timeScale = 0f;
             }
@@ -72,15 +70,27 @@ namespace CardDefense.Core
 
         private void ChooseBossReward(int suit)
         {
-            if (!bossRewardPending || ended) return;
+            if (!bossRewardPending || ended || suit < -1 || suit > 3) return;
             bool random = suit < 0;
             PokerHand hand = Rules.RewardHand(round, random && Random.Range(0, 5) == 0);
-            rewards.Add(new RewardPiece { hand = hand, suit = (CardSuit)(random ? Random.Range(0, 4) : suit) });
+            AddPiece(SummonPoint, hand, (CardSuit)(random ? Random.Range(0, 4) : suit));
             bossRewardPending = false;
+            if (round >= 100)
+            {
+                augmentPending = true;
+                Save();
+                UpdateHud();
+                return;
+            }
+            CompleteBossRewards();
+        }
+
+        private void CompleteBossRewards()
+        {
             if (roundTime >= Rules.RoundSeconds) AdvanceRound();
             Save();
             Time.timeScale = speed;
-            notice = "정규 보스 보상 지급 · 보관함에서 배치";
+            notice = "정규 보스 보상 · 소환 지점에 합류";
             UpdateHud();
         }
 
@@ -93,17 +103,7 @@ namespace CardDefense.Core
             UpdateRecord();
         }
 
-        private void BeginRewardPlacement()
-        {
-            if (ended || bossRewardPending || rewards.Count == 0 || pieces.Count >= Rules.Capacity) return;
-            CancelPreview();
-            selected = null;
-            placement = placingReward = true;
-            notice = "무료 보상 기물의 위치를 선택하세요";
-            UpdateHud();
-        }
-
-        private bool CanStartMission => !ended && !bossRewardPending && missionCooldown <= 0f && missionBoss == null;
+        private bool CanStartMission => !ended && !RewardPending && missionCooldown <= 0f && missionBoss == null;
 
         private void StartMission()
         {
@@ -140,7 +140,7 @@ namespace CardDefense.Core
             reinforcementTimer -= dt;
             if (reinforcementTimer > 0f) return;
             SpawnEnemy(Rules.Health(reinforcementRound, false),
-                Rules.SpawnSuit(reinforcementRound, reinforcementIndex++), EnemyKind.Normal, reinforcementRound == 40);
+                Rules.SpawnSuit(reinforcementRound, reinforcementIndex++), EnemyKind.Normal, reinforcementRound);
             reinforcements--;
             reinforcementTimer += Rules.SpawnSeconds;
             CheckDefeat();

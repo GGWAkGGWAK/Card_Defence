@@ -13,23 +13,15 @@ namespace CardDefense.Core
 {
     public sealed partial class ProbabilityDefenseSession : MonoBehaviour
     {
-        private const string SaveKey = "CardDefense.Probability.Run.v5";
+        private const string SaveKey = "CardDefense.Probability.Run.v7";
+        private const string PreviousSaveKey = "CardDefense.Probability.Run.v5";
+        private const string LegacySaveKey = "CardDefense.ActiveRun.v1";
         private const string BestKey = "CardDefense.Probability.BestRound";
 #if UNITY_EDITOR
-        public void TickForTesting(float seconds) { if (!ended && !bossRewardPending) Tick(seconds); }
+        public void TickForTesting(float seconds) { if (!ended && !RewardPending) Tick(seconds); }
         public void ChooseRewardForTesting(CardSuit suit) => ChooseBossReward((int)suit);
         public int MissionWinsForTesting => missionWins;
-        public int StoredRewardsForTesting => rewards.Count;
         public int AliveForTesting => AliveCount();
-        public bool PlaceRewardForTesting(int x, int y)
-        {
-            if (ended || bossRewardPending || rewards.Count == 0 ||
-                pieces.Count >= Rules.Capacity || !Rules.Fits(x, y, occupancy)) return false;
-            BeginRewardPlacement();
-            preview = new Vector2Int(x, y);
-            Confirm();
-            return true;
-        }
         public bool TryStartMissionForTesting()
         {
             if (!CanStartMission) return false;
@@ -42,10 +34,9 @@ namespace CardDefense.Core
         public static string EditorSaveKey;
 #endif
         private string activeSaveKey;
-        private readonly int[,] occupancy = new int[12, 12];
-        private readonly List<Piece> pieces = new List<Piece>(Rules.Capacity);
+        private readonly List<Piece> pieces = new List<Piece>(32);
         private readonly List<Enemy> enemies = new List<Enemy>(96);
-        private readonly Queue<PrototypeVisual> piecePool = new Queue<PrototypeVisual>(Rules.Capacity);
+        private readonly Queue<PrototypeVisual> piecePool = new Queue<PrototypeVisual>(32);
         private readonly List<Enemy> hits = new List<Enemy>(7);
         private readonly int[] levels = new int[4];
         private readonly float[] effectiveDamage = new float[4];
@@ -58,11 +49,8 @@ namespace CardDefense.Core
         private Action<Monster, bool, int> release;
         private int gold = Rules.StartingGold, round = 1, spawnIndex, kills, rewardProgress, nextId;
         private float roundTime, spawnTime, saveTimer, displayTimer, speed = 1f;
-        private bool ended, placement, ready;
+        private bool ended, ready;
         private Piece selected;
-        private Vector2Int? preview;
-        private Vector2 pointerStart;
-        private Piece dragged;
         private string notice;
         private int warningStage;
         private float nextVibration;
@@ -79,11 +67,17 @@ namespace CardDefense.Core
 
         private sealed class Piece
         {
-            public int Id, X, Y, Shots;
+            public int Id, Shots;
             public PokerHand Hand;
             public CardSuit Suit;
-            public float AttackWait, MoveWait;
+            public float AttackWait;
+            public Vector2 Goal;
+            public bool Moving;
             public PrototypeVisual Visual;
+            public SpriteRenderer Actor;
+            public PokerAttackerCatalog.Character Character;
+            public PokerMonsterWalkCatalog.Walk Animation;
+            public float AnimationTime;
             public bool Highlighted;
         }
 
@@ -92,6 +86,7 @@ namespace CardDefense.Core
             public Monster Monster;
             public CardSuit Suit;
             public EnemyKind Kind;
+            public int VisualRound;
         }
 
         public void Configure(LoopPath loop, MonsterPool monsterPool, Monster monsterPrefab,
@@ -109,16 +104,23 @@ namespace CardDefense.Core
             vibration = PlayerPrefs.GetInt("CardDefense.Settings.Vibration", 1) != 0;
             sound = PlayerPrefs.GetInt("CardDefense.Settings.Sfx", 1) != 0;
             pool.Configure(monsterPrefab, config.monsterPrewarmCount);
-            for (int i = 0; i < Rules.Capacity; i++) piecePool.Enqueue(CreatePieceVisual());
+            for (int i = 0; i < 16; i++) piecePool.Enqueue(CreatePieceVisual());
             ConfigureBoard();
             effects = gameObject.AddComponent<CombatEffectSystem>();
             effects.Configure(32);
+            effects.ConfigureAuthoredEffects(PokerAttackerCatalog.Load());
             effects.SetAudio(sound, PlayerPrefs.GetFloat("CardDefense.Settings.SfxVolume", .8f));
             ConfigureHud(uiRoot, font);
             Restore();
             ready = true;
+            if (migratedSave)
+            {
+                Save();
+                PlayerPrefs.SetInt(activeSaveKey + ".Migrated", 1);
+                PlayerPrefs.Save();
+            }
             UpdateRecord();
-            if (bossRewardPending) Time.timeScale = 0f;
+            if (RewardPending) Time.timeScale = 0f;
             UpdateHud();
         }
 
@@ -129,7 +131,8 @@ namespace CardDefense.Core
             if (!ended)
             {
                 HandlePointer();
-                if (!bossRewardPending) Tick(Time.deltaTime);
+                if (!RewardPending) Tick(Time.deltaTime);
+                UpdateAttackers(Mathf.Min(Time.deltaTime, Time.unscaledDeltaTime * 2f));
                 saveTimer += Time.unscaledDeltaTime;
                 if (saveTimer >= 5f) { saveTimer = 0f; Save(); }
             }
@@ -158,15 +161,19 @@ namespace CardDefense.Core
             }
             foreach (Piece piece in pieces)
             {
-                piece.MoveWait = Mathf.Max(0, piece.MoveWait - dt);
+                if (piece.Moving)
+                {
+                    AdvanceMove(piece, dt);
+                    continue;
+                }
                 piece.AttackWait = Mathf.Max(0, piece.AttackWait - dt);
                 if (piece.AttackWait > 0f) continue;
                 Enemy target = PreferredEnemy(piece, null);
                 if (target == null) continue;
-                piece.AttackWait = Rules.AttackSeconds;
+                piece.AttackWait = AttackInterval(piece.Suit);
                 piece.Shots = (piece.Shots + 1) % 4;
                 Attack(piece, target);
-                if (bossRewardPending) { Save(); return; }
+                if (RewardPending) { Save(); return; }
             }
             if (roundTime >= Rules.RoundSeconds && spawnIndex == count &&
                 (!Rules.HasBoss(round) || bossCleared))
@@ -179,30 +186,60 @@ namespace CardDefense.Core
         {
             bool boss = index == Rules.NormalCount(wave);
             Enemy enemy = SpawnEnemy(Rules.Health(wave, boss), Rules.SpawnSuit(wave, index),
-                boss ? EnemyKind.RegularBoss : EnemyKind.Normal, wave == 40);
+                boss ? EnemyKind.RegularBoss : EnemyKind.Normal, wave);
             if (boss) regularBoss = enemy;
         }
 
-        private Enemy SpawnEnemy(float health, CardSuit suit, EnemyKind kind, bool elite = false)
+        private Enemy SpawnEnemy(float health, CardSuit suit, EnemyKind kind, int visualRound = 0)
         {
             bool boss = kind != EnemyKind.Normal;
             Monster monster = pool.Get();
-            monster.Spawn(path, boss ? MonsterArchetype.Boss : elite ? MonsterArchetype.Tank : MonsterArchetype.Normal,
+            monster.Spawn(path, boss ? MonsterArchetype.Boss : visualRound == 40 ? MonsterArchetype.Tank : MonsterArchetype.Normal,
                 health, boss ? .9f : 1.6f, 0, release);
-            return AddEnemy(monster, suit, kind);
+            return AddEnemy(monster, suit, kind, visualRound);
         }
 
-        private Enemy AddEnemy(Monster monster, CardSuit suit, EnemyKind kind)
+        private Enemy AddEnemy(Monster monster, CardSuit suit, EnemyKind kind, int visualRound)
         {
+            var visual = monster.GetComponent<PrototypeVisual>();
+            if (visual != null) visual.SetPokerMonsterWalk(MonsterWalkKey(suit, kind, visualRound, monster.Archetype));
             Transform badgeObject = monster.transform.Find("ProbabilitySuit");
             TextMesh badge = badgeObject != null ? badgeObject.GetComponent<TextMesh>() :
                 BoardLabel(monster.transform, "ProbabilitySuit", new Vector3(0, -.55f, -.2f), .22f, 20);
             badge.text = Symbols[(int)suit];
             badge.color = SuitColors[(int)suit];
             badge.gameObject.SetActive(true);
-            var enemy = new Enemy { Monster = monster, Suit = suit, Kind = kind };
+            var enemy = new Enemy { Monster = monster, Suit = suit, Kind = kind, VisualRound = visualRound };
             enemies.Add(enemy);
             return enemy;
+        }
+
+        private static string MonsterWalkKey(CardSuit suit, EnemyKind kind, int visualRound, MonsterArchetype archetype)
+        {
+            if (kind == EnemyKind.MissionBoss) return "Mission_Boss_Joker";
+            if (kind == EnemyKind.RegularBoss)
+            {
+                switch (visualRound)
+                {
+                    case 20: return "Boss_020_Jack_Spades";
+                    case 60: return "Boss_060_Queen_Diamonds";
+                    case 80: return "Boss_080_King_Hearts";
+                    case 100: return "Boss_100_Red_Spade_Chip";
+                    case 120: return "Boss_120_Green_Club_Chip";
+                    case 140: return "Boss_140_Black_Gold_Diamond_Chip";
+                    case 160: return "Boss_160_Blue_King_Spades";
+                    case 180: return "Boss_180_Crimson_Ace_Hearts";
+                    default: return "Boss_200_Black_Gold_Ace_Spades";
+                }
+            }
+            if (archetype == MonsterArchetype.Tank) return "Round_040_Purple_Chip";
+            switch (suit)
+            {
+                case CardSuit.Diamond: return "Normal_Ace_Diamonds";
+                case CardSuit.Heart: return "Normal_Ace_Hearts";
+                case CardSuit.Club: return "Normal_Ace_Clubs";
+                default: return "Normal_Ace_Spades";
+            }
         }
 
         private void ReleaseEnemy(Monster monster, bool defeated, int ignoredReward)
@@ -229,76 +266,65 @@ namespace CardDefense.Core
             return tower.GetComponent<PrototypeVisual>();
         }
 
-        public bool TrySummon(int x, int y)
+        public bool TrySummon()
         {
-            if (ended || bossRewardPending || gold < Rules.SummonCost || pieces.Count >= Rules.Capacity ||
-                !Rules.Fits(x, y, occupancy)) return false;
+            if (ended || RewardPending || gold < Rules.SummonCost) return false;
             PokerHand hand = Rules.RollHand(UnityEngine.Random.Range(0, 100000));
             var suit = (CardSuit)UnityEngine.Random.Range(0, 4);
             gold -= Rules.SummonCost;
-            selected = AddPiece(x, y, hand, suit);
+            AddPiece(SummonPoint, hand, suit);
+            notice = Symbols[(int)suit] + " " + PokerHandInfo.KoreanName(hand) + " 소환";
             return true;
         }
 
 #if UNITY_EDITOR
         public bool SummonForTesting(int x, int y, PokerHand hand, CardSuit suit)
         {
-            if (ended || gold < Rules.SummonCost || pieces.Count >= Rules.Capacity ||
-                !Rules.Fits(x, y, occupancy)) return false;
+            if (ended || gold < Rules.SummonCost || !DestinationAllowed(Center(x, y))) return false;
             gold -= Rules.SummonCost;
-            AddPiece(x, y, hand, suit);
+            AddPiece(Center(x, y), hand, suit);
             return true;
         }
 
         public bool MoveForTesting(int x, int y, int targetX, int targetY) =>
-            TryMove(PieceAt(x, y), targetX, targetY);
+            OrderMove(PickPiece(Center(x, y), null), Center(targetX, targetY));
+        public Vector2 PiecePositionForTesting(int index) => pieces[index].Visual.transform.position;
+        public Vector2 PieceGoalForTesting(int index) => pieces[index].Goal;
+        public bool MoveGroupForTesting(Vector2 goal, params int[] indexes)
+        {
+            ClearSelection();
+            foreach (int index in indexes) Select(pieces[index]);
+            return OrderSelection(goal);
+        }
+        public void FundForTesting(int amount) => gold += amount;
 #endif
 
-        private Piece AddPiece(int x, int y, PokerHand hand, CardSuit suit)
+        private Piece AddPiece(Vector2 position, PokerHand hand, CardSuit suit, int id = 0)
         {
-            PrototypeVisual visual = piecePool.Dequeue();
-            visual.transform.position = Center(x, y);
+            PrototypeVisual visual = piecePool.Count > 0 ? piecePool.Dequeue() : CreatePieceVisual();
+            visual.transform.position = position;
             visual.gameObject.SetActive(true);
             visual.SetCard(new PlayingCard(suit, CardRank.Ace), hand, true, Symbols[(int)suit]);
             // Suit is carried by every hand. Replace the legacy rank and fusion captions.
             visual.transform.Find("CardLabel").GetComponent<TextMesh>().text = Symbols[(int)suit];
             visual.transform.Find("CardFusionLabel").GetComponent<TextMesh>().text = "";
             visual.SetSelected(false);
-            var piece = new Piece { Id = ++nextId, X = x, Y = y, Hand = hand, Suit = suit, Visual = visual };
+            if (id <= 0) id = ++nextId;
+            nextId = Mathf.Max(nextId, id);
+            var piece = new Piece { Id = id, Goal = position, Hand = hand, Suit = suit, Visual = visual };
+            ConfigureAttacker(piece);
             pieces.Add(piece);
-            Occupy(piece, piece.Id);
             return piece;
-        }
-
-        private void Occupy(Piece piece, int id)
-        {
-            for (int dy = 0; dy < 2; dy++)
-                for (int dx = 0; dx < 2; dx++)
-                    occupancy[piece.X + dx, piece.Y + dy] = id;
-        }
-
-        private bool TryMove(Piece piece, int x, int y)
-        {
-            if (piece == null || piece.MoveWait > 0f || (piece.X == x && piece.Y == y) ||
-                !Rules.Fits(x, y, occupancy, piece.Id)) return false;
-            Occupy(piece, 0);
-            piece.X = x;
-            piece.Y = y;
-            piece.MoveWait = 2f;
-            Occupy(piece, piece.Id);
-            piece.Visual.transform.position = Center(x, y);
-            return true;
         }
 
         private void Sell()
         {
-            if (ended || selected == null || placement || preview.HasValue) return;
-            Occupy(selected, 0);
+            if (ended || RewardPending || selected == null) return;
+            selection.Remove(selected);
             pieces.Remove(selected);
             selected.Visual.gameObject.SetActive(false);
             piecePool.Enqueue(selected.Visual);
-            selected = null;
-            dragged = null;
+            selected = selection.Count == 0 ? null : selection[selection.Count - 1];
             gold += Rules.SaleGold;
             UpdateHud();
         }
@@ -306,7 +332,7 @@ namespace CardDefense.Core
         public bool TryUpgrade(CardSuit suit)
         {
             int index = (int)suit;
-            if (ended || bossRewardPending || index < 0 || index >= levels.Length) return false;
+            if (ended || RewardPending || index < 0 || index >= levels.Length) return false;
             int cost = Rules.UpgradeCost(levels[index]);
             if (cost <= 0 || gold < cost) return false;
             gold -= cost;
@@ -317,7 +343,7 @@ namespace CardDefense.Core
         private void Finish(string reason)
         {
             ended = true;
-            CancelPreview();
+            ClearSelection();
             PlayerPrefs.DeleteKey(activeSaveKey);
             PlayerPrefs.Save();
             notice = "패배 · " + reason + "\n이번 R" + round + " / 개인 최고 R" + bestRound;

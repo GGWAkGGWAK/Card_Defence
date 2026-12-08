@@ -7,6 +7,42 @@ namespace CardDefense.Tests
     public sealed class ProbabilityDefenseRulesTests
     {
         [Test]
+        public void GoldAugmentConsumesOnlyEnhancedRewardPayments()
+        {
+            int progress = 9, payments = 1;
+            Assert.AreEqual(12, Rules.CreditKills(ref progress, 12, ref payments));
+            Assert.AreEqual(1, progress);
+            Assert.AreEqual(0, payments);
+            Assert.AreEqual(5, Rules.CreditKills(ref progress, 9, ref payments));
+        }
+        [Test]
+        public void DesignerWalkCatalogMatchesAllAuthoredClipFrames()
+        {
+            string[] ids = UnityEditor.AssetDatabase.FindAssets("t:AnimationClip",
+                new[] { "Assets/CardDefense/Art/PokerMonsters/Walk" });
+            Assert.AreEqual(15, ids.Length);
+            foreach (string id in ids)
+            {
+                string path = UnityEditor.AssetDatabase.GUIDToAssetPath(id);
+                var clip = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.AnimationClip>(path);
+                var walk = CardDefense.Core.PokerMonsterWalkCatalog.Find(clip.name.Replace("_Walk", ""));
+                Assert.IsNotNull(walk, path);
+                var bindings = UnityEditor.AnimationUtility.GetObjectReferenceCurveBindings(clip);
+                Assert.AreEqual(1, bindings.Length);
+                var keys = UnityEditor.AnimationUtility.GetObjectReferenceCurve(clip, bindings[0]);
+                Assert.AreEqual(keys.Length, walk.frames.Length);
+                for (int i = 0; i < keys.Length; i++)
+                {
+                    Assert.IsNotNull(walk.frames[i], path);
+                    Assert.AreSame(keys[i].value, walk.frames[i]);
+                    Assert.AreEqual(keys[i].time, walk.times[i], .0001f);
+                }
+            }
+            Assert.IsNotNull(CardDefense.Core.PokerMonsterWalkCatalog.SpriteMaterial);
+            StringAssert.Contains("Unlit", CardDefense.Core.PokerMonsterWalkCatalog.SpriteMaterial.shader.name);
+        }
+
+        [Test]
         public void EverySummonBucketMatchesTheDesign()
         {
             var counts = new int[10];

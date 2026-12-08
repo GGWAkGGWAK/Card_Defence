@@ -12,7 +12,7 @@ namespace CardDefense.Core
         [Serializable]
         private sealed class Snapshot
         {
-            public int version = 5;
+            public int version = 8;
             public int gold, round, spawnIndex, kills, rewardProgress;
             public float roundTime, spawnTime;
             public int[] levels;
@@ -22,6 +22,9 @@ namespace CardDefense.Core
             public float missionCooldown = 25f;
             public float reinforcementTimer;
             public bool bossCleared, bossRewardPending;
+            public bool augmentPending;
+            public int augmentChoice, bonusGoldRewards;
+            public int[] speedAugments, damageAugments;
             public List<RewardPiece> rewards;
             public float[] effectiveDamage;
             public List<SavedPiece> pieces = new List<SavedPiece>();
@@ -31,8 +34,10 @@ namespace CardDefense.Core
         [Serializable]
         private struct SavedPiece
         {
-            public int x, y, shots;
-            public float attackWait, moveWait;
+            public int x, y, id, shots;
+            public float attackWait;
+            public Vector2 position, goal;
+            public bool moving;
             public PokerHand hand;
             public CardSuit suit;
         }
@@ -43,6 +48,7 @@ namespace CardDefense.Core
             public MonsterSnapshot monster;
             public CardSuit suit;
             public EnemyKind kind;
+            public int visualRound;
         }
 
         public void Save()
@@ -51,19 +57,22 @@ namespace CardDefense.Core
             var snapshot = new Snapshot { gold = gold, round = round, spawnIndex = spawnIndex,
                 kills = kills, rewardProgress = rewardProgress, roundTime = roundTime, spawnTime = spawnTime,
                 levels = levels, bossesKilled = bossesKilled, effectiveDamage = effectiveDamage,
-                bossCleared = bossCleared, bossRewardPending = bossRewardPending, rewards = rewards,
+                bossCleared = bossCleared, bossRewardPending = bossRewardPending,
+                augmentPending = augmentPending, augmentChoice = augmentChoice, bonusGoldRewards = bonusGoldRewards,
+                speedAugments = speedAugments, damageAugments = damageAugments,
                 missionWins = missionWins, missionStarts = missionStarts, missionRisk = missionRisk,
                 missionTime = missionTime, missionCooldown = missionCooldown,
                 reinforcements = reinforcements, reinforcementIndex = reinforcementIndex,
                 reinforcementRound = reinforcementRound, reinforcementTimer = reinforcementTimer };
             foreach (Piece piece in pieces)
-                snapshot.pieces.Add(new SavedPiece { x = piece.X, y = piece.Y, hand = piece.Hand,
-                    suit = piece.Suit, shots = piece.Shots, attackWait = piece.AttackWait, moveWait = piece.MoveWait });
+                snapshot.pieces.Add(new SavedPiece { id = piece.Id, position = piece.Visual.transform.position,
+                    goal = piece.Goal, moving = piece.Moving, hand = piece.Hand,
+                    suit = piece.Suit, shots = piece.Shots, attackWait = piece.AttackWait });
             foreach (Enemy enemy in enemies)
             {
                 if (enemy.Monster.IsAlive)
                     snapshot.enemies.Add(new SavedEnemy { monster = enemy.Monster.CaptureSnapshot(),
-                        suit = enemy.Suit, kind = enemy.Kind });
+                        suit = enemy.Suit, kind = enemy.Kind, visualRound = enemy.VisualRound });
             }
             PlayerPrefs.SetString(activeSaveKey, JsonUtility.ToJson(snapshot));
             PlayerPrefs.Save();
@@ -71,11 +80,19 @@ namespace CardDefense.Core
 
         private void Restore()
         {
-            if (!PlayerPrefs.HasKey(activeSaveKey)) return;
+            string source = activeSaveKey;
+            if (!PlayerPrefs.HasKey(source) && source == SaveKey && PlayerPrefs.GetInt(source + ".Migrated", 0) == 0)
+                source = PlayerPrefs.HasKey(PreviousSaveKey) ? PreviousSaveKey : LegacySaveKey;
+            if (!PlayerPrefs.HasKey(source)) return;
+            if (source == LegacySaveKey)
+            {
+                RestoreLegacySlots();
+                return;
+            }
             Snapshot snapshot;
-            try { snapshot = JsonUtility.FromJson<Snapshot>(PlayerPrefs.GetString(activeSaveKey)); }
+            try { snapshot = JsonUtility.FromJson<Snapshot>(PlayerPrefs.GetString(source)); }
             catch (ArgumentException) { return; }
-            if (snapshot == null || snapshot.version != 5 || snapshot.round < 1 ||
+            if (snapshot == null || (snapshot.version != 5 && snapshot.version != 7 && snapshot.version != 8) || snapshot.round < 1 ||
                 snapshot.pieces == null || snapshot.enemies == null ||
                 snapshot.levels?.Length != 4) return;
 
@@ -90,9 +107,18 @@ namespace CardDefense.Core
             bossesKilled = snapshot.bossesKilled;
             bossCleared = snapshot.bossCleared;
             bossRewardPending = snapshot.bossRewardPending;
+            augmentPending = !bossRewardPending && snapshot.augmentPending && bossCleared && round >= 100 && Rules.HasBoss(round);
+            bonusGoldRewards = Mathf.Max(0, snapshot.bonusGoldRewards);
+            for (int i = 0; i < 4; i++)
+            {
+                if (snapshot.speedAugments?.Length == 4) speedAugments[i] = Mathf.Clamp(snapshot.speedAugments[i], 0, AugmentCap);
+                if (snapshot.damageAugments?.Length == 4) damageAugments[i] = Mathf.Clamp(snapshot.damageAugments[i], 0, AugmentCap);
+            }
+            if (augmentPending && (snapshot.augmentChoice == 1 && HasAugmentTarget(speedAugments) ||
+                snapshot.augmentChoice == 2 && HasAugmentTarget(damageAugments))) augmentChoice = snapshot.augmentChoice;
             if (snapshot.rewards != null)
                 foreach (RewardPiece reward in snapshot.rewards)
-                    if ((uint)reward.hand < 10 && (uint)reward.suit < 4) rewards.Add(reward);
+                    if ((uint)reward.hand < 10 && (uint)reward.suit < 4) AddPiece(SummonPoint, reward.hand, reward.suit);
             missionWins = snapshot.missionWins;
             missionStarts = snapshot.missionStarts;
             missionRisk = snapshot.missionRisk;
@@ -105,12 +131,12 @@ namespace CardDefense.Core
             if (snapshot.effectiveDamage?.Length == 4) Array.Copy(snapshot.effectiveDamage, effectiveDamage, 4);
             foreach (SavedPiece saved in snapshot.pieces)
             {
-                if (pieces.Count >= Rules.Capacity) break;
-                if ((uint)saved.hand >= 10 || (uint)saved.suit >= 4 || !Rules.Fits(saved.x, saved.y, occupancy)) continue;
-                Piece piece = AddPiece(saved.x, saved.y, saved.hand, saved.suit);
+                Vector2 position = snapshot.version == 5 ? (Vector2)Center(saved.x, saved.y) : saved.position;
+                if ((uint)saved.hand >= 10 || (uint)saved.suit >= 4 || !DestinationAllowed(position)) continue;
+                Piece piece = AddPiece(position, saved.hand, saved.suit, saved.id);
                 piece.Shots = Mathf.Clamp(saved.shots, 0, 3);
                 piece.AttackWait = Mathf.Clamp(saved.attackWait, 0, Rules.AttackSeconds);
-                piece.MoveWait = Mathf.Clamp(saved.moveWait, 0, 2);
+                if (snapshot.version >= 7 && saved.moving) OrderMove(piece, saved.goal);
             }
             foreach (SavedEnemy saved in snapshot.enemies)
             {
@@ -120,11 +146,33 @@ namespace CardDefense.Core
                     (saved.kind == EnemyKind.MissionBoss && missionBoss != null)) continue;
                 Monster monster = pool.Get();
                 monster.Restore(path, saved.monster, release);
-                Enemy enemy = AddEnemy(monster, saved.suit, saved.kind);
+                Enemy enemy = AddEnemy(monster, saved.suit, saved.kind,
+                    saved.visualRound > 0 ? saved.visualRound : round);
                 if (saved.kind == EnemyKind.RegularBoss) regularBoss = enemy;
                 if (saved.kind == EnemyKind.MissionBoss) missionBoss = enemy;
             }
-            notice = "v0.5 전투 이어하기";
+            migratedSave = snapshot.version == 5 || source != activeSaveKey;
+            notice = "v0.8 전투 이어하기";
+        }
+
+        private bool migratedSave;
+
+        private void RestoreLegacySlots()
+        {
+            RunSaveData legacy;
+            try { legacy = JsonUtility.FromJson<RunSaveData>(PlayerPrefs.GetString(LegacySaveKey)); }
+            catch (ArgumentException) { return; }
+            if (legacy == null || legacy.Version != 1 || legacy.Towers == null || legacy.Wave == null) return;
+            foreach (CardTowerSnapshot tower in legacy.Towers)
+            {
+                int slot = tower.SlotIndex;
+                if ((uint)slot >= 12 || (uint)tower.Hand >= 10 || (uint)tower.Card.Suit >= 4) continue;
+                AddPiece(new Vector2(-2.1f + 1.4f * (slot % 4), -2.4f + 2.4f * (slot / 4)),
+                    tower.Hand, tower.Card.Suit);
+            }
+            gold = Mathf.Max(0, legacy.Gold);
+            migratedSave = true;
+            notice = "이전 슬롯의 기물을 옮겨 1라운드에서 시작";
         }
     }
 }

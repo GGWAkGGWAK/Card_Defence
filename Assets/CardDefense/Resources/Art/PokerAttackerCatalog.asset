@@ -1,0 +1,148 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 099fe48d214e467c840f0bc6d6ec7764, type: 3}
+  m_Name: PokerAttackerCatalog
+  m_EditorClassIdentifier:
+  spriteMaterial: {fileID: 2100000, guid: 9dfc825aed78fcd4ba02077103263b40, type: 2}
+  characters:
+  - move:
+      key: CardThrower_move
+      frames:
+      - {fileID: 21300000, guid: df57167b7cd34abeac5ec0bbc2cd53dc, type: 3}
+      - {fileID: 21300000, guid: d43d7ac4015348d486516bbfa26eea6f, type: 3}
+      - {fileID: 21300000, guid: 7e7af52f7b334cef9674eee8235b0749, type: 3}
+      - {fileID: 21300000, guid: 588c9cf59d1f40a9b7f4ebd5ffa4a4db, type: 3}
+      - {fileID: 21300000, guid: 588c9cf59d1f40a9b7f4ebd5ffa4a4db, type: 3}
+      times:
+      - 0
+      - 0.13333334
+      - 0.26666668
+      - 0.4
+      - 0.5
+      duration: 0.53333336
+    attack:
+      key: CardThrower_attack
+      frames:
+      - {fileID: 21300000, guid: 850b040ec6eb467f9b380bcf6b8b4bcb, type: 3}
+      - {fileID: 21300000, guid: cbc95fba875947f490653c6f346985ee, type: 3}
+      - {fileID: 21300000, guid: 0aaa78befbc44abbbf7cb5189ca87076, type: 3}
+      - {fileID: 21300000, guid: a77a520cb614416c87b4f7c7460cf920, type: 3}
+      - {fileID: 21300000, guid: a77a520cb614416c87b4f7c7460cf920, type: 3}
+      times:
+      - 0
+      - 0.16666667
+      - 0.26666668
+      - 0.4
+      - 0.53333336
+      duration: 0.5666667
+    sound: {fileID: 8300000, guid: cf7bbc332a334ce38349b87100000000, type: 3}
+    attackEffect: {fileID: 6512024856984256092, guid: a174f4dc054f2a344b4aa166f9cf7401, type: 3}
+    effectTravelSeconds: 0.26
+  - move:
+      key: ChipLauncherDealer_move
+      frames:
+      - {fileID: 21300000, guid: 3db8ea62b4bb456caa609a66428301a7, type: 3}
+      - {fileID: 21300000, guid: c5156628b9204ce4891f5bedf2c8f6ee, type: 3}
+      - {fileID: 21300000, guid: 511a25782b884817ab6daaea5146df36, type: 3}
+      - {fileID: 21300000, guid: bc470de258664b5eb9f932b87db1bfc6, type: 3}
+      - {fileID: 21300000, guid: bc470de258664b5eb9f932b87db1bfc6, type: 3}
+      times:
+      - 0
+      - 0.13333334
+      - 0.26666668
+      - 0.4
+      - 0.5
+      duration: 0.53333336
+    attack:
+      key: ChipLauncherDealer_attack
+      frames:
+      - {fileID: 21300000, guid: 116dc506295e40069ac2987036224a2c, type: 3}
+      - {fileID: 21300000, guid: 6e557d65e14046aa9db436decb5e0468, type: 3}
+      - {fileID: 21300000, guid: 1e5a001ec8764244bced9eca34833809, type: 3}
+      - {fileID: 21300000, guid: 8ee4fee654a24b468d48453244c4eb43, type: 3}
+      - {fileID: 21300000, guid: 8ee4fee654a24b468d48453244c4eb43, type: 3}
+      times:
+      - 0
+      - 0.16666667
+      - 0.23333333
+      - 0.36666667
+      - 0.5
+      duration: 0.53333336
+    sound: {fileID: 8300000, guid: cf7bbc332a334ce38349b87100000001, type: 3}
+    attackEffect: {fileID: 5208444274260529263, guid: 2760f7dd9d5f5e4448670c5711bed522, type: 3}
+    effectTravelSeconds: 0.23
+  - move:
+      key: RakeDealer_move
+      frames:
+      - {fileID: 21300000, guid: 84c10cc4e63e452ea6b0136116d9f65a, type: 3}
+      - {fileID: 21300000, guid: 02768cc89c71428da7785dfcd93a2555, type: 3}
+      - {fileID: 21300000, guid: ab8ca27ceb8b484fa92adbf82d334074, type: 3}
+      - {fileID: 21300000, guid: 9eaa1e4eaefa45dcb22124f1551f0812, type: 3}
+      - {fileID: 21300000, guid: 9eaa1e4eaefa45dcb22124f1551f0812, type: 3}
+      times:
+      - 0
+      - 0.13333334
+      - 0.26666668
+      - 0.4
+      - 0.5
+      duration: 0.53333336
+    attack:
+      key: RakeDealer_attack
+      frames:
+      - {fileID: 21300000, guid: 9fb99384052f44de9dd2289ac1fbd4c5, type: 3}
+      - {fileID: 21300000, guid: eb5cc7feb9b0428ab606faa492e24f11, type: 3}
+      - {fileID: 21300000, guid: 1890b908e57a459d832797ae5ca0337f, type: 3}
+      - {fileID: 21300000, guid: 10766504c31f48a7b5a186e05139e098, type: 3}
+      - {fileID: 21300000, guid: 10766504c31f48a7b5a186e05139e098, type: 3}
+      times:
+      - 0
+      - 0.2
+      - 0.3
+      - 0.46666667
+      - 0.6
+      duration: 0.6333334
+    sound: {fileID: 8300000, guid: cf7bbc332a334ce38349b87100000002, type: 3}
+    attackEffect: {fileID: 6548881207716852150, guid: 07468c08d61e2c24885601e04d30e982, type: 3}
+    effectTravelSeconds: 0
+  - move:
+      key: ChipHammerGuard_move
+      frames:
+      - {fileID: 21300000, guid: 25aa7fa867f7479aa018436b0e4c4a94, type: 3}
+      - {fileID: 21300000, guid: e31d883412d143788c1a729cf973bd0f, type: 3}
+      - {fileID: 21300000, guid: 5818ae4fbec4448da898f6152eeb9e5b, type: 3}
+      - {fileID: 21300000, guid: 8fdfddbef1684043949e0e02a929cb4e, type: 3}
+      - {fileID: 21300000, guid: 8fdfddbef1684043949e0e02a929cb4e, type: 3}
+      times:
+      - 0
+      - 0.16666667
+      - 0.33333334
+      - 0.5
+      - 0.6333333
+      duration: 0.6666667
+    attack:
+      key: ChipHammerGuard_attack
+      frames:
+      - {fileID: 21300000, guid: 3fee5a1e99084207bcfaefd5055f58b2, type: 3}
+      - {fileID: 21300000, guid: 5522bcf8b984488e8100db8dd33aedb2, type: 3}
+      - {fileID: 21300000, guid: e917a16984ac40838d8762696d27595e, type: 3}
+      - {fileID: 21300000, guid: d30922abb7474d18a473057fb9e4cda5, type: 3}
+      - {fileID: 21300000, guid: d30922abb7474d18a473057fb9e4cda5, type: 3}
+      times:
+      - 0
+      - 0.26666668
+      - 0.4
+      - 0.53333336
+      - 0.7
+      duration: 0.73333335
+    sound: {fileID: 8300000, guid: cf7bbc332a334ce38349b87100000003, type: 3}
+    attackEffect: {fileID: 2124649092344181464, guid: 3884b323641df9a4bb867fb3d7890241, type: 3}
+    effectTravelSeconds: 0

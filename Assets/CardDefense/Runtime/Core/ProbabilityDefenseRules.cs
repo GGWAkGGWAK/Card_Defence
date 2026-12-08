@@ -104,5 +104,13 @@ namespace CardDefense.Core
             remainder = total % 10;
             return total / 10 * 5;
         }
+
+        public static int CreditKills(ref int remainder, int kills, ref int bonusRewards)
+        {
+            int baseGold = CreditKills(ref remainder, kills);
+            int enhanced = System.Math.Min(baseGold / 5, bonusRewards);
+            bonusRewards -= enhanced;
+            return baseGold + enhanced * 2;
+        }
     }
 }

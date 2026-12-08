@@ -61,8 +61,10 @@ namespace CardDefense.Core
             Vector3 start = piece.Visual.transform.position;
             Vector3 impact = primary.Monster.transform.position;
             hits.Clear();
-            piece.Visual.PlayAttackPulse();
-            Hit(piece, primary, start, piece.Hand == PokerHand.FourOfAKind && piece.Shots == 0 ? 2f : 1f);
+            PlayAttackerAnimation(piece, true, impact.x - start.x);
+            effects.PlayPieceAttackSound(piece.Character?.sound, piece.Hand);
+            bool authored = effects.PlayAuthoredAttack(piece.Suit, start, impact);
+            Hit(piece, primary, start, piece.Hand == PokerHand.FourOfAKind && piece.Shots == 0 ? 2f : 1f, authored);
             switch (piece.Hand)
             {
                 case PokerHand.Flush:
@@ -103,14 +105,15 @@ namespace CardDefense.Core
             }
         }
 
-        private void Hit(Piece piece, Enemy enemy, Vector3 origin, float multiplier)
+        private void Hit(Piece piece, Enemy enemy, Vector3 origin, float multiplier, bool authored = false)
         {
             hits.Add(enemy);
-            float damage = Rules.Damage(piece.Hand, levels[(int)piece.Suit]) *
-                           multiplier * Rules.Matchup(piece.Suit, enemy.Suit) * Rules.MissionDamageMultiplier(missionWins);
+            float damage = PieceDamage(piece) * multiplier * Rules.Matchup(piece.Suit, enemy.Suit);
             effectiveDamage[(int)piece.Suit] += Mathf.Min(damage, enemy.Monster.Health);
-            effects.PlayAttackFeedback(origin, enemy.Monster.transform.position, damage,
-                multiplier > 1f, piece.Hand, piece.Suit);
+            Vector3 destination = enemy.Monster.transform.position;
+            if (authored) effects.PlayDamageNumber(destination, damage, multiplier > 1f);
+            else effects.PlayAttackFeedback(origin, destination, damage,
+                multiplier > 1f, piece.Hand, piece.Suit, false);
             enemy.Monster.TakeDamage(damage);
             if (!enemy.Monster.IsAlive) CreditDefeat(enemy);
         }

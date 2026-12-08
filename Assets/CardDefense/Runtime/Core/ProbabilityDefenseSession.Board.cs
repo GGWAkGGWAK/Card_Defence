@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CardDefense.Cards;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -13,8 +14,11 @@ namespace CardDefense.Core
             new Color(1f, .47f, .54f), new Color(.42f, 1f, .66f)
         };
         private Sprite tileSprite;
-        private SpriteRenderer marker;
-        private TextMesh invalidMarker;
+        private readonly List<Piece> selection = new List<Piece>();
+        private readonly TextMesh[] suitMarkers = new TextMesh[4];
+        private bool pointerDown, multiSelect, touchGesture;
+        private Vector2 pointerStart, pointerCurrent;
+        private int activeFinger;
         private float cameraAspect = -1f;
         private const float BoardY = 1.2f;
 
@@ -25,30 +29,24 @@ namespace CardDefense.Core
             var texture = Texture2D.whiteTexture;
             tileSprite = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height),
                 new Vector2(.5f, .5f), texture.width);
-            for (int y = 0; y < Rules.BoardSize; y++)
-                for (int x = 0; x < Rules.BoardSize; x++)
-                {
-                    Vector3 point = Center(x, y) - new Vector3(.5f, .5f);
-                    int suit = y >= 10 ? 0 : x < 2 ? 1 : y < 2 ? 2 : x >= 10 ? 3 : -1;
-                    Color color = suit >= 0 ? Color.Lerp(new Color(.04f, .11f, .16f), SuitColors[suit], .20f) :
-                        new Color(.07f, .19f, .22f);
-                    if (!Rules.CellAllowed(x, y))
-                    {
-                        if (x % 2 == 0 && y % 2 == 0)
-                            BoardLabel(transform, "Blocked", Center(x, y), .42f, 0).text = "×";
-                        continue;
-                    }
-                    CreateTile(point, color, .96f, -5);
-                }
-
-            Vector3[] stripLabels = { new Vector3(0, 5.5f), new Vector3(-5.5f, 0),
-                new Vector3(0, -5.5f), new Vector3(5.5f, 0) };
+            Vector3 center = new Vector3(0, BoardY);
+            CreateTile(center, new Color(.07f, .19f, .22f), new Vector2(8, 8), -5, "BoardCenter");
             for (int i = 0; i < 4; i++)
             {
-                TextMesh label = BoardLabel(transform, "SuitStrip", stripLabels[i] + Vector3.up * BoardY, .45f, -3);
+                var suit = (CardSuit)i;
+                Vector2 anchor = StripPoint(suit, 0, 5f);
+                Vector2 size = i % 2 == 0 ? new Vector2(8, 2) : new Vector2(2, 8);
+                CreateTile(anchor, Color.Lerp(new Color(.04f, .11f, .16f), SuitColors[i], .24f),
+                    size, -5, "SuitZone");
+                TextMesh label = BoardLabel(transform, "SuitStrip" + i, StripPoint(suit, 0, 5.65f), .45f, 250);
                 label.text = Symbols[i];
-                label.color = SuitColors[i] * new Color(1, 1, 1, .55f);
+                label.color = SuitColors[i];
+                suitMarkers[i] = label;
             }
+            for (int y = -1; y <= 1; y += 2)
+                for (int x = -1; x <= 1; x += 2)
+                    BoardLabel(transform, "Blocked", new Vector3(x * 5, BoardY + y * 5), .42f, 0).text = "×";
+            BoardLabel(transform, "SummonPoint", SummonPoint + Vector2.down * .40f, .2f, 1).text = "소환";
 
             Vector3[] corners = { new Vector3(-6.7f, 6.7f), new Vector3(6.7f, 6.7f),
                 new Vector3(6.7f, -6.7f), new Vector3(-6.7f, -6.7f) };
@@ -64,20 +62,16 @@ namespace CardDefense.Core
                 if (route != null) route.SetPosition(i, point.position);
             }
             path.Configure(waypoints);
-            marker = CreateTile(Vector3.zero, Color.clear, 1.98f, 2);
-            invalidMarker = BoardLabel(marker.transform, "InvalidPlacement", Vector3.zero, .29f, 22);
-            invalidMarker.text = "×";
-            marker.gameObject.SetActive(false);
             FitCamera();
             VisualAssetLibrary.CreateArenaBackground();
         }
 
-        private SpriteRenderer CreateTile(Vector3 point, Color color, float size, int order)
+        private SpriteRenderer CreateTile(Vector3 point, Color color, Vector2 size, int order, string name)
         {
-            var tile = new GameObject("BoardTile", typeof(SpriteRenderer));
+            var tile = new GameObject(name, typeof(SpriteRenderer));
             tile.transform.SetParent(transform, false);
             tile.transform.position = point;
-            tile.transform.localScale = new Vector3(size, size, 1f);
+            tile.transform.localScale = new Vector3(size.x, size.y, 1f);
             var renderer = tile.GetComponent<SpriteRenderer>();
             renderer.sprite = tileSprite;
             renderer.sortingOrder = order;
@@ -105,148 +99,247 @@ namespace CardDefense.Core
             VisualAssetLibrary.FitArenaBackgroundToCamera(boardCamera);
         }
 
+        private static Vector2 SummonPoint => new Vector2(0, BoardY - 3.5f);
+
+        private static Vector2 StripPoint(CardSuit suit, float along, float depth)
+        {
+            switch (suit)
+            {
+                case CardSuit.Spade: return new Vector2(along, BoardY + depth);
+                case CardSuit.Diamond: return new Vector2(-depth, BoardY + along);
+                case CardSuit.Heart: return new Vector2(along, BoardY - depth);
+                default: return new Vector2(depth, BoardY + along);
+            }
+        }
+
+        private static int Region(Vector2 p)
+        {
+            p.y -= BoardY;
+            float x = Mathf.Abs(p.x), y = Mathf.Abs(p.y);
+            if (!(x <= 6f && y <= 6f) || (x >= 4f && y >= 4f)) return -2;
+            if (y > 4f) return p.y > 0 ? 0 : 2;
+            if (x > 4f) return p.x < 0 ? 1 : 3;
+            return -1;
+        }
+
+        private static bool DestinationAllowed(Vector2 position) => Region(position) >= -1;
+
+        private bool OrderMove(Piece piece, Vector2 goal)
+        {
+            if (piece == null || !DestinationAllowed(goal)) return false;
+            piece.Goal = goal;
+            Vector2 delta = goal - (Vector2)piece.Visual.transform.position;
+            piece.Moving = delta.sqrMagnitude > .000001f;
+            if (piece.Moving) PlayAttackerAnimation(piece, false, delta.x);
+            return true;
+        }
+
+        private static void AdvanceMove(Piece piece, float dt)
+        {
+            Vector2 position = piece.Visual.transform.position;
+            Vector2 goal = piece.Goal;
+            int from = Region(position), to = Region(goal);
+            // The center connects every strip without crossing a blocked corner.
+            Vector2 waypoint = from >= 0 && to >= 0 && from != to
+                ? new Vector2(0f, BoardY) : goal;
+            Vector2 next = Vector2.MoveTowards(position, waypoint, 4f * dt);
+            piece.Visual.transform.position = next;
+            if (piece.Actor != null && Mathf.Abs(next.x - position.x) > .0001f)
+                piece.Actor.flipX = next.x < position.x;
+            piece.Moving = next != goal;
+        }
+
+        public void RallySuit(CardSuit suit)
+        {
+            if (ended || RewardPending || (uint)suit >= 4) return;
+            int incoming = 0;
+            var occupied = new List<float>();
+            foreach (Piece piece in pieces)
+            {
+                if (piece.Suit != suit) continue;
+                Vector2 destination = piece.Moving ? piece.Goal : (Vector2)piece.Visual.transform.position;
+                if (Region(destination) == (int)suit)
+                    occupied.Add((int)suit % 2 == 0 ? destination.x : destination.y - BoardY);
+                else incoming++;
+            }
+            if (incoming == 0) return;
+            occupied.Sort();
+            float spacing = Mathf.Min(.95f, 7.4f / Mathf.Max(1, incoming - 1));
+            int slot = 0;
+            foreach (Piece piece in pieces)
+            {
+                if (piece.Suit != suit ||
+                    Region(piece.Moving ? piece.Goal : (Vector2)piece.Visual.transform.position) == (int)suit) continue;
+                float offset = occupied.Count == 0
+                    ? (slot++ - (incoming - 1) * .5f) * spacing
+                    : WidestStripGap(occupied);
+                OrderMove(piece, StripPoint(suit, offset, 5.1f));
+            }
+            notice = Symbols[(int)suit] + " " + incoming + "기 이동";
+        }
+
+        private static float WidestStripGap(List<float> positions)
+        {
+            float left = -3.7f, best = 0, width = -1;
+            for (int i = 0; i <= positions.Count; i++)
+            {
+                float right = i == positions.Count ? 3.7f : Mathf.Clamp(positions[i], -3.7f, 3.7f);
+                if (right - left > width)
+                {
+                    width = right - left;
+                    best = (right + left) * .5f;
+                }
+                left = right;
+            }
+            int index = positions.BinarySearch(best);
+            positions.Insert(index < 0 ? ~index : index, best);
+            return best;
+        }
+
+        private bool OrderSelection(Vector2 goal)
+        {
+            if (selection.Count == 0 || !DestinationAllowed(goal)) return false;
+            Vector2 center = Vector2.zero;
+            foreach (Piece piece in selection) center += (Vector2)piece.Visual.transform.position;
+            center /= selection.Count;
+            // Keep relative offsets and reduce their scale until the formation fits.
+            float scale = 1f;
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                bool fits = true;
+                foreach (Piece piece in selection)
+                    if (!DestinationAllowed(goal + ((Vector2)piece.Visual.transform.position - center) * scale))
+                    { fits = false; break; }
+                if (fits) break;
+                scale = attempt == 6 ? 0f : scale * .5f;
+            }
+            foreach (Piece piece in selection)
+                OrderMove(piece, goal + ((Vector2)piece.Visual.transform.position - center) * scale);
+            return true;
+        }
+
         private void HandlePointer()
         {
-            if (bossRewardPending) return;
-            bool down = Input.GetMouseButtonDown(0), held = Input.GetMouseButton(0), up = Input.GetMouseButtonUp(0);
-            bool cancelled = false;
-            Vector2 point = Input.mousePosition;
-            int finger = -1;
-            if (Input.touchCount > 0)
-            {
-                Touch touch = Input.GetTouch(0);
-                finger = touch.fingerId;
-                point = touch.position;
-                down = touch.phase == TouchPhase.Began;
-                held = touch.phase == TouchPhase.Moved || touch.phase == TouchPhase.Stationary;
-                up = touch.phase == TouchPhase.Ended;
-                cancelled = touch.phase == TouchPhase.Canceled;
-            }
+            if (RewardPending) return;
             if (Input.GetKeyDown(KeyCode.Escape))
             {
                 if (helpPanel.activeSelf) CloseHelp();
-                else if (placement || preview.HasValue) CancelPreview();
+                else if (selected != null || multiSelect) ClearSelection();
                 else OpenHelp();
                 return;
             }
-            if (cancelled) { CancelPreview(); return; }
-            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject(finger))
+            if (helpPanel.activeSelf) return;
+            if (Input.GetMouseButtonDown(1) && Input.touchCount == 0 && !OverUi(-1))
             {
-                if (up) { if (dragged != null) CancelPreview(); dragged = null; }
+                OrderSelection(boardCamera.ScreenToWorldPoint(Input.mousePosition));
                 return;
             }
-            if (helpPanel.activeSelf) return;
 
-            Vector3 world = boardCamera.ScreenToWorldPoint(point);
-            Vector3 local = world - Vector3.up * BoardY;
-            int cellX = Mathf.FloorToInt(local.x + 6f), cellY = Mathf.FloorToInt(local.y + 6f);
-            var anchor = new Vector2Int(Mathf.RoundToInt(local.x + 5f), Mathf.RoundToInt(local.y + 5f));
+            bool touch = Input.touchCount > 0;
+            Vector2 point = Input.mousePosition;
+            bool down = Input.GetMouseButtonDown(0), up = Input.GetMouseButtonUp(0);
+            int finger = -1;
+            if (touch)
+            {
+                Touch contact = Input.GetTouch(0);
+                finger = contact.fingerId;
+                point = contact.position;
+                down = contact.phase == TouchPhase.Began;
+                up = contact.phase == TouchPhase.Ended;
+                if (contact.phase == TouchPhase.Canceled) { pointerDown = false; return; }
+            }
             if (down)
             {
+                pointerDown = !OverUi(finger);
                 pointerStart = point;
-                dragged = placement ? null : PieceAt(cellX, cellY);
+                touchGesture = touch;
+                activeFinger = finger;
             }
-            if (held && dragged != null && (point - pointerStart).sqrMagnitude >= 256f)
-            {
-                selected = dragged;
-                preview = anchor;
-            }
+            if (!pointerDown || activeFinger != finger) return;
+            pointerCurrent = point;
             if (!up) return;
-            if (dragged != null && (point - pointerStart).sqrMagnitude >= 256f)
+            pointerDown = false;
+            if (OverUi(finger)) return;
+            bool additive = multiSelect || Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+            if (!touchGesture && (point - pointerStart).sqrMagnitude >= 144f)
             {
-                selected = dragged;
-                preview = anchor;
-                if (PreviewValid()) Confirm();
-                else { CancelPreview(); notice = "이동 불가 · 기존 위치 유지"; }
+                if (!additive) ClearSelection();
+                Rect area = ScreenSelectionRect(pointerStart, point);
+                foreach (Piece piece in pieces)
+                    if (area.Contains(boardCamera.WorldToScreenPoint(piece.Visual.transform.position)) && !piece.Highlighted)
+                        Select(piece);
+                return;
             }
-            else if (placement) preview = anchor;
-            else
+            Vector2 world = boardCamera.ScreenToWorldPoint(point);
+            for (int i = 0; i < suitMarkers.Length; i++)
+                if (((Vector2)suitMarkers[i].transform.position - world).sqrMagnitude <= .35f * .35f)
+                { RallySuit((CardSuit)i); return; }
+            Piece tapped = PickPiece(world, selected);
+            if (tapped != null)
             {
-                Piece tapped = PieceAt(cellX, cellY);
-                if (tapped != null) { selected = tapped; preview = null; }
-                else if (selected != null) preview = anchor;
+                if (!additive) ClearSelection();
+                if (!tapped.Highlighted) Select(tapped);
+                else
+                {
+                    selection.Remove(tapped);
+                    SetHighlight(tapped, false);
+                    selected = selection.Count == 0 ? null : selection[selection.Count - 1];
+                }
             }
-            dragged = null;
-            UpdateHud();
+            else if (touchGesture && selection.Count > 0 && !OrderSelection(world))
+                notice = "이동할 수 없는 위치";
         }
 
-        private Piece PieceAt(int x, int y)
+        private static bool OverUi(int finger) =>
+            EventSystem.current != null && EventSystem.current.IsPointerOverGameObject(finger);
+
+        private static Rect ScreenSelectionRect(Vector2 a, Vector2 b) =>
+            Rect.MinMaxRect(Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y));
+
+        private void OnGUI()
         {
-            if (!Rules.CellAllowed(x, y)) return null;
-            int id = occupancy[x, y];
-            if (id == 0) return null;
-            foreach (Piece piece in pieces) if (piece.Id == id) return piece;
-            return null;
+            if (!pointerDown || touchGesture || (pointerCurrent - pointerStart).sqrMagnitude < 144f) return;
+            Rect area = ScreenSelectionRect(pointerStart, pointerCurrent);
+            area.y = Screen.height - area.yMax;
+            Color previous = GUI.color;
+            GUI.color = new Color(.3f, .9f, .75f, .25f);
+            GUI.DrawTexture(area, Texture2D.whiteTexture);
+            GUI.color = previous;
         }
 
-        private bool PreviewValid()
+        private Piece PickPiece(Vector2 point, Piece after)
         {
-            if (ended || !preview.HasValue) return false;
-            Vector2Int point = preview.Value;
-            if (placement)
-                return pieces.Count < Rules.Capacity && (placingReward ? rewards.Count > 0 : gold >= Rules.SummonCost) &&
-                    Rules.Fits(point.x, point.y, occupancy);
-            return selected != null && selected.MoveWait <= 0f && (selected.X != point.x || selected.Y != point.y) &&
-                Rules.Fits(point.x, point.y, occupancy, selected.Id);
-        }
-
-        private void BeginSummon()
-        {
-            if (ended || gold < Rules.SummonCost || pieces.Count >= Rules.Capacity) return;
-            CancelPreview();
-            selected = null;
-            placement = true;
-            notice = "배치할 위치를 선택하고 확정하세요";
-            UpdateHud();
-        }
-
-        private void Confirm()
-        {
-            if (!PreviewValid()) return;
-            Vector2Int position = preview.Value;
-            if (placingReward)
-            {
-                RewardPiece reward = rewards[0];
-                selected = AddPiece(position.x, position.y, reward.hand, reward.suit);
-                rewards.RemoveAt(0);
-                Save();
-                notice = "보상 기물 배치 완료";
-            }
-            else if (placement)
-            {
-                if (!TrySummon(position.x, position.y)) return;
-                notice = PokerHandInfo.KoreanName(selected.Hand) + " " + Symbols[(int)selected.Suit] + " 소환";
-            }
-            else if (TryMove(selected, position.x, position.y)) notice = "재배치 완료";
-            CancelPreview();
-            UpdateHud();
-        }
-
-        private void CancelPreview()
-        {
-            placement = false;
-            placingReward = false;
-            preview = null;
-            dragged = null;
-        }
-
-        private void RefreshBoard()
-        {
-            bool valid = PreviewValid();
-            marker.gameObject.SetActive(preview.HasValue);
-            if (preview.HasValue)
-            {
-                marker.transform.position = Center(preview.Value.x, preview.Value.y);
-                marker.color = valid ? new Color(.25f, 1f, .60f, .44f) : new Color(1f, .2f, .23f, .35f);
-                invalidMarker.gameObject.SetActive(!valid);
-            }
+            Piece first = null;
+            bool foundAfter = false;
             foreach (Piece piece in pieces)
             {
-                bool highlight = selected == piece;
-                if (piece.Highlighted == highlight) continue;
-                piece.Highlighted = highlight;
-                piece.Visual.SetSelected(highlight);
+                if (((Vector2)piece.Visual.transform.position - point).sqrMagnitude > .55f * .55f) continue;
+                if (first == null) first = piece;
+                if (foundAfter) return piece;
+                if (piece == after) foundAfter = true;
             }
+            return first;
+        }
+
+        private void Select(Piece piece)
+        {
+            selection.Add(piece);
+            selected = piece;
+            SetHighlight(piece, true);
+        }
+
+        private void ClearSelection()
+        {
+            foreach (Piece piece in selection) SetHighlight(piece, false);
+            selection.Clear();
+            selected = null;
+            multiSelect = pointerDown = false;
+        }
+
+        private static void SetHighlight(Piece piece, bool highlight)
+        {
+            piece.Highlighted = highlight;
+            piece.Visual.SetSelected(highlight);
         }
 
         private void OnDestroy()

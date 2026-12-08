@@ -29,6 +29,7 @@ namespace CardDefense.Core
         private Color cardColor;
         private Color cardBaseTint = Color.white;
         private bool monsterMode;
+        private PokerMonsterWalkCatalog.Walk monsterWalk;
         private Vector3 monsterScale;
         private float animationPhase;
         private float locomotionTime;
@@ -64,6 +65,7 @@ namespace CardDefense.Core
         public void SetMonsterStyle(MonsterArchetype archetype)
         {
             EnsureReady();
+            monsterWalk = null;
             Sprite art = VisualAssetLibrary.GetMonsterSprite(archetype);
             if (art != null) spriteRenderer.sprite = art;
             Material artMaterial = VisualAssetLibrary.GetMonsterMaterial();
@@ -103,6 +105,14 @@ namespace CardDefense.Core
             transform.localScale = Vector3.zero;
             transform.localRotation = Quaternion.identity;
             UpdateMonsterSorting();
+        }
+
+        public void SetPokerMonsterWalk(string key)
+        {
+            monsterWalk = PokerMonsterWalkCatalog.Find(key);
+            if (monsterWalk == null) return;
+            spriteRenderer.sharedMaterial = PokerMonsterWalkCatalog.SpriteMaterial;
+            spriteRenderer.sprite = monsterWalk.Sample(0f);
         }
 
         public void SetMonsterMoveDirection(Vector2 direction)
@@ -409,6 +419,13 @@ namespace CardDefense.Core
 
             // Cap cosmetic locomotion at 2x; gameplay, spawn and death keep their simulation timing.
             locomotionTime += Mathf.Min(deltaTime, Time.unscaledDeltaTime * 2f);
+            if (monsterWalk != null)
+            {
+                float rate = monsterArchetype == MonsterArchetype.Boss ? 0.72f : 1f;
+                spriteRenderer.sprite = monsterWalk.Sample(locomotionTime * rate);
+                bounceAmount *= 0.35f;
+                swayAmount *= 0.35f;
+            }
             float phase = locomotionTime * frequency + animationPhase;
             float wave = Mathf.Sin(phase);
             if (monsterArchetype == MonsterArchetype.Tank)

@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace CardDefense.Combat
 {
-    public sealed class CombatEffectSystem : MonoBehaviour
+    public sealed partial class CombatEffectSystem : MonoBehaviour
     {
         private BeamEffect[] beams;
         private ProjectileEffect[] projectiles;
@@ -140,6 +140,7 @@ namespace CardDefense.Combat
 
         private void Update()
         {
+            UpdateAuthoredEffects();
             if (beams == null) return;
             float deltaTime = Time.deltaTime;
             ActiveProjectileCount = 0;
@@ -234,15 +235,15 @@ namespace CardDefense.Combat
         }
 
         public void PlayAttackFeedback(Vector3 from, Vector3 to, float damageAmount, bool critical,
-            PokerHand hand, CardSuit suit)
+            PokerHand hand, CardSuit suit, bool playAudio = true)
         {
             // Towers resolve damage immediately. Use a hitscan streak, not a delayed cosmetic hit.
-            LaunchProjectile(from, to, critical, hand, suit, damageAmount, false, true);
+            LaunchProjectile(from, to, critical, hand, suit, damageAmount, false, true, playAudio);
             PlayDamageNumber(to, damageAmount, critical);
         }
 
         private void LaunchProjectile(Vector3 from, Vector3 to, bool critical, PokerHand hand,
-            CardSuit suit, float damageAmount, bool deferImpact, bool instant = false)
+            CardSuit suit, float damageAmount, bool deferImpact, bool instant = false, bool playAudio = true)
         {
             if (beams == null || beams.Length == 0) return;
             LastPlayedHand = hand;
@@ -287,7 +288,7 @@ namespace CardDefense.Combat
             beam.Line.startWidth = critical ? 0.14f : 0.075f;
             beam.Remaining = critical ? 0.14f : 0.09f;
             beam.Line.enabled = true;
-            PlayAttackAudio(critical, hand);
+            if (playAudio) PlayAttackAudio(critical, hand);
 
             if (!deferImpact) SpawnImpact(to, color, critical, hand);
         }
@@ -374,6 +375,18 @@ namespace CardDefense.Combat
         private void HandleMonsterRewarded(Vector3 position, int reward)
         {
             PlayGoldReward(position, reward);
+        }
+
+        public AudioClip LastPieceAttackSound { get; private set; }
+
+        public void PlayPieceAttackSound(AudioClip clip, PokerHand hand)
+        {
+            if (clip == null) { PlayAttackAudio(false, hand); return; }
+            if (!sfxEnabled || attackAudio == null || Time.unscaledTime < nextAttackAudioTime) return;
+            nextAttackAudioTime = Time.unscaledTime + .055f;
+            attackAudio.pitch = 1f;
+            LastPieceAttackSound = clip;
+            attackAudio.PlayOneShot(clip, .75f);
         }
 
         private void PlayAttackAudio(bool critical, PokerHand hand)

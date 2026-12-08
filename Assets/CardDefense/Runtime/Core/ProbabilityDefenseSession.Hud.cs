@@ -12,9 +12,9 @@ namespace CardDefense.Core
         private readonly Button[] upgradeButtons = new Button[4];
         private readonly Text[] upgradeLabels = new Text[4];
         private Text statusText, waveText, noticeText, speedText;
-        private Button summonButton, confirmButton, cancelButton, sellButton, restartButton;
-        private Button missionButton, storageButton;
-        private Text missionLabel, storageLabel, rewardTitle, rewardRandom;
+        private Button summonButton, multiButton, clearButton, sellButton, restartButton;
+        private Button missionButton;
+        private Text missionLabel, multiLabel, rewardTitle, rewardRandom;
         private GameObject rewardPanel;
         private GameObject helpPanel;
         private Font hudFont;
@@ -40,16 +40,17 @@ namespace CardDefense.Core
                 upgradeLabels[i] = label;
                 label.color = SuitColors[i];
             }
-            summonButton = ButtonAt(root, "ProbabilitySummon", "소환 10G", .02f, .027f, .25f, .092f, BeginSummon, out _);
-            confirmButton = ButtonAt(root, "ProbabilityConfirm", "확정", .26f, .027f, .49f, .092f, Confirm, out _);
-            cancelButton = ButtonAt(root, "ProbabilityCancel", "취소", .50f, .027f, .73f, .092f,
-                () => { CancelPreview(); notice = ""; UpdateHud(); }, out _);
+            summonButton = ButtonAt(root, "ProbabilitySummon", "소환 10G", .02f, .027f, .25f, .092f,
+                () => { TrySummon(); UpdateHud(); }, out _);
+            multiButton = ButtonAt(root, "ProbabilityMulti", "복수 선택", .26f, .027f, .49f, .092f,
+                () => { multiSelect = !multiSelect; UpdateHud(); }, out multiLabel);
+            clearButton = ButtonAt(root, "ProbabilityClear", "선택 해제", .50f, .027f, .73f, .092f,
+                () => { ClearSelection(); notice = ""; UpdateHud(); }, out _);
             sellButton = ButtonAt(root, "ProbabilitySell", "판매 +2G", .74f, .027f, .98f, .092f, Sell, out _);
             ButtonAt(root, "ProbabilitySpeed", "×1", .76f, .807f, .865f, .855f, ChangeSpeed, out speedText);
             ButtonAt(root, "ProbabilityHelp", "설정", .875f, .807f, .985f, .855f, OpenHelp, out _);
             restartButton = ButtonAt(root, "ProbabilityRestart", "새 게임", .30f, .245f, .70f, .302f, Restart, out _);
             missionButton = ButtonAt(root, "ProbabilityMission", "", .02f, .77f, .53f, .855f, StartMission, out missionLabel);
-            storageButton = ButtonAt(root, "ProbabilityStorage", "", .54f, .807f, .75f, .855f, BeginRewardPlacement, out storageLabel);
 
             helpPanel = new GameObject("ProbabilityHelpPanel", typeof(RectTransform), typeof(Image));
             helpPanel.transform.SetParent(root, false);
@@ -58,7 +59,7 @@ namespace CardDefense.Core
             Transform help = helpPanel.transform;
             Label(help, "HelpTitle", .04f, .87f, .96f, .98f, 40).text = "확률 소환과 문양 상성";
             Label(help, "HelpBody", .05f, .48f, .95f, .86f, 31).text =
-                "빈 2×2 자리 선택 → 확정 → 10G 소환\n드래그 또는 기물·빈 위치 선택으로 재배치\n♠ → ♦ → ♥ → ♣ → ♠ 방향으로 피해 1.5배\n반대 방향 0.5배, 그 외 1배\n10처치마다 +5G · 80마리 누적 시 패배\n정규 보스는 40을 제외한 20의 배수 라운드";
+                "10G로 아래 소환 지점에 즉시 합류\n전장의 문양을 누르면 같은 문양 전체 이동\nPC: 클릭·드래그 선택 후 우클릭\n모바일: 기물 선택 후 빈 목적지 탭\n복수 선택 중에는 기물 탭으로 추가·해제\n10처치마다 +5G · 적 80마리에서 패배";
             ButtonAt(help, "ProbabilityVibration", vibration ? "진동 켜짐" : "진동 꺼짐",
                 .06f, .21f, .33f, .33f, ToggleVibration, out Text vibrationLabel);
             vibrationText = vibrationLabel;
@@ -89,6 +90,7 @@ namespace CardDefense.Core
             ButtonAt(rewardPanel.transform, "RewardRandom", "", .08f, .33f, .92f, .45f,
                 () => ChooseBossReward(-1), out rewardRandom);
             rewardPanel.SetActive(false);
+            ConfigureAugmentHud(root);
 
             bgm = gameObject.AddComponent<AudioSource>();
             bgm.loop = true;
@@ -122,7 +124,7 @@ namespace CardDefense.Core
 
         private void ChangeSpeed()
         {
-            if (ended || bossRewardPending) return;
+            if (ended || RewardPending) return;
             speed = speed == 1f ? 2f : speed == 2f ? 4f : 1f;
             Time.timeScale = speed;
             speedText.text = "×" + speed.ToString("0");
@@ -130,7 +132,7 @@ namespace CardDefense.Core
 
         private void OpenHelp()
         {
-            CancelPreview();
+            ClearSelection();
             helpPanel.SetActive(true);
             UpdateHud();
         }
@@ -201,9 +203,8 @@ namespace CardDefense.Core
                   " · 25초 · +" + Rules.MissionGold(risk) + "G" +
                   (missionCooldown > 0f ? " · 대기 " + Mathf.CeilToInt(missionCooldown) + "초" : "");
             missionButton.interactable = CanStartMission;
-            storageLabel.text = "보관 " + rewards.Count + (rewards.Count == 0 ? "" : " " + Symbols[(int)rewards[0].suit]);
-            storageButton.interactable = !ended && rewards.Count > 0 && pieces.Count < Rules.Capacity;
             rewardPanel.SetActive(bossRewardPending && !ended);
+            RefreshAugmentHud();
             if (bossRewardPending)
             {
                 string hand = PokerHandInfo.KoreanName(Rules.RewardHand(round, false));
@@ -211,25 +212,25 @@ namespace CardDefense.Core
                 rewardRandom.text = "무작위 문양\n" + hand + " 80% / " +
                     PokerHandInfo.KoreanName(Rules.RewardHand(round, true)) + " 20%";
             }
-            noticeText.text = ended ? notice : preview.HasValue && !PreviewValid() ? "× 배치할 수 없는 위치" :
-                !string.IsNullOrEmpty(notice) ? notice : "소환하거나 기물을 선택하세요";
-            if (!ended && selected != null && !placement && !preview.HasValue)
+            noticeText.text = !string.IsNullOrEmpty(notice) ? notice : "캐릭터 " + pieces.Count + "기 · 문양을 눌러 이동";
+            if (!ended && selection.Count > 1) noticeText.text = selection.Count + "기 선택 · 목적지로 이동";
+            else if (!ended && selected != null)
                 noticeText.text = Symbols[(int)selected.Suit] + " " + PokerHandInfo.KoreanName(selected.Hand) +
-                    "  피해 " + Rules.Damage(selected.Hand, levels[(int)selected.Suit]).ToString("0.##") +
+                    "  피해 " + PieceDamage(selected).ToString("0.##") +
                     "  사거리 " + Rules.Range(selected.Hand).ToString("0.##") +
-                    (selected.MoveWait > 0 ? "  이동 " + selected.MoveWait.ToString("0.0") + "초" : "");
+                    (selected.Moving ? "  이동 중" : "");
             for (int i = 0; i < 4; i++)
             {
                 int cost = Rules.UpgradeCost(levels[i]);
                 upgradeLabels[i].text = Symbols[i] + " Lv." + levels[i] + "\n" + (cost > 0 ? cost + "G" : "최대");
                 upgradeButtons[i].interactable = !ended && cost > 0 && gold >= cost;
             }
-            summonButton.interactable = !ended && gold >= Rules.SummonCost && pieces.Count < Rules.Capacity;
-            confirmButton.interactable = PreviewValid();
-            cancelButton.interactable = !ended && (placement || preview.HasValue);
-            sellButton.interactable = !ended && selected != null && !placement && !preview.HasValue;
+            summonButton.interactable = !ended && !RewardPending && gold >= Rules.SummonCost;
+            multiButton.interactable = !ended && !RewardPending;
+            multiLabel.text = multiSelect ? "선택 완료" : "복수 선택";
+            clearButton.interactable = !ended && (selection.Count > 0 || multiSelect);
+            sellButton.interactable = !ended && !RewardPending && selection.Count == 1;
             restartButton.gameObject.SetActive(ended);
-            RefreshBoard();
         }
 
         private static string Distribution(int wave)
