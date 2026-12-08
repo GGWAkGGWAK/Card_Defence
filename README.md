@@ -1,65 +1,76 @@
-# Card Defense
+# 포커 카드 디펜스
 
-Android-first poker defense prototype built with Unity `2022.3.19f1` and URP 2D.
+Unity `2022.3.19f1`과 URP 2D로 만든 Android 세로 화면 중심의 생존 디펜스 게임입니다. 기본 모드는 **확률 소환**입니다. 포커 족보와 문양이 정해진 캐릭터를 뽑아 자유롭게 배치하고, 개인 최고 라운드를 갱신하는 것이 목표입니다. 200라운드 정규 보스를 처치하고 보상을 고르면 201라운드로 이어집니다.
 
-## Open and play
+[확률 소환 개편 기획서 v0.8](../포커_카드_디펜스_확률소환_개편기획서_v0.8.docx)
 
-1. Open this folder with Unity `2022.3.19f1`.
-2. Open `Assets/Scenes/CardDefensePrototype.unity`.
-3. Enter Play Mode and press **소환**.
+## 실행
 
-## Implemented prototype systems
+1. Unity Hub에서 이 폴더(`UnityVerifiedBuild`)를 Unity `2022.3.19f1`로 엽니다.
+2. [CardDefensePrototype.unity](Assets/Scenes/CardDefensePrototype.unity)를 열고 Play Mode를 실행합니다.
+3. **소환 10G**를 눌러 캐릭터를 뽑고, 원하는 위치나 문양 구역으로 보냅니다.
 
-- Closed-loop monster movement; survivors persist between timed rounds.
-- Normal, fast, tank, gold, and boss monster archetypes with distinct health, speed, reward, color, and size.
-- Every tenth round begins with a boss; all monsters show world health bars and the HUD shows active boss HP.
-- Queued overlapping waves retain the health, reward, and archetype rules of their original round.
-- Monster-count loss condition.
-- Kill-gold economy and paid random card summons.
-- Four suits and ranks 2 through Ace.
-- Poker-hand evaluator including low-Ace and high-Ace straights.
-- Centralized monster/tower simulation to reduce per-object `Update` overhead.
-- Prewarmed object pools for monsters and card towers.
-- Android portrait, IL2CPP, ARM64, URP 2D configuration.
-- Mouse/touch card selection and free five-card poker merging.
-- Poker-hand tower grades with escalating damage multipliers.
-- Unlimited per-hand gold upgrades for the current run.
+## 소환과 전투
 
-## Prototype controls
+- 시작 골드는 **40G**, 소환은 한 번에 **10G**, 판매는 한 기당 **2G**입니다. 실제 처치 누적 **10마리마다 5G**를 받으며 남은 처치 수는 다음 라운드로 이어집니다.
+- 완성된 족보 캐릭터가 소환 지점에 바로 등장합니다. 소환 횟수와 동시 배치 수에는 상한이 없습니다. 전장 안에서 자유롭게 이동하며, 중앙과 각 면에 직접 배치할 수 있습니다.
+- 문양은 네 종류 중 각각 25%로 독립 추첨합니다. 족보별 소환 확률은 하이카드 42%, 원페어 28%, 투페어 16%, 트리플 8%, 스트레이트 4%, 플러시 1.3%, 풀하우스 0.478%, 포카드 0.2%, 스트레이트 플러시 0.02%, 로열 스트레이트 플러시 0.002%입니다.
+- 문양 상성은 **♠ → ♦ → ♥ → ♣ → ♠** 방향으로 공격할 때 1.5배, 역방향은 0.5배, 나머지 두 문양은 1배입니다. 문양별 강화는 최대 12단계이며 이후 합류하는 같은 문양의 캐릭터에도 적용됩니다.
+- 족보가 높을수록 기본 피해, 사거리, 강화 효율이 커집니다. 플러시부터는 광역 공격, 연쇄 공격, 집중 타격, 직선 관통, 전방위 일제 공격이 각각 붙습니다.
 
-- **소환**: enters placement mode; tap/click a preferred empty slot to spend gold and place the card.
-- Card tap/click: selects or deselects up to five field cards.
-- Card drag to an empty slot: moves the tower without cost.
-- Card drag onto an occupied slot: swaps the two tower positions.
-- **5장 합성**: consumes five selected cards and creates one poker-hand tower.
-- **족보 강화**: upgrades the selected card's hand grade for every matching tower.
-- **판매**: removes the focused tower, immediately frees its slot, and refunds part of its value.
-- With five cards selected, the HUD previews the resulting poker hand before merging.
-- A five-card fusion result is final: it shows a star, cannot be selected for another merge,
-  and can only be used as the target hand for upgrades.
-- A merge is blocked when the five selected cards contain the exact same suit and rank more than once.
-  Equal ranks with different suits remain valid.
-- After defeat, **새 게임** reloads the gameplay scene and resets the run.
-- **x1/x2/x4** cycles gameplay speed without a pause mode.
+| 문양 | 빠른 배치 위치 | 캐릭터 아트 |
+| --- | --- | --- |
+| ♠ 스페이드 | 위 | `CardThrower` |
+| ♦ 다이아몬드 | 왼쪽 | `ChipLauncherDealer` |
+| ♥ 하트 | 아래 | `RakeDealer` |
+| ♣ 클로버 | 오른쪽 | `ChipHammerGuard` |
 
-## Balance report
+각 면의 문양 표시를 누르면 해당 문양의 캐릭터를 한 번에 모읍니다. 이미 도착했거나 같은 면으로 이동 중인 캐릭터는 기존 위치나 이동 목표를 유지합니다.
 
-Run `Card Defense > Generate Round Balance CSV` to export rounds 1-100 to
-`Docs/Balance/round_balance_1_100.csv`. The report includes per-monster HP, total wave HP,
-kill rewards, cumulative gold, summon equivalents, and DPS required to clear within one round interval.
+## 라운드와 보스
 
-Run `Card Defense > Generate Poker Probability CSV` to export a deterministic 2,000,000-trial
-simulation matching the game's independent random summons to `Docs/Balance/poker_merge_probability.csv`.
+- **일반 라운드**는 24초이며 기본 웨이브는 25마리입니다. 적을 다 처치하지 못해도 다음 라운드로 넘어가며 남은 적은 계속 순환합니다. 동시에 살아 있는 적이 **80마리**에 도달하면 패배합니다.
+- **정규 보스**는 40라운드를 제외하고 20라운드마다 기본 웨이브에 한 기가 추가됩니다. 라운드 시작 18.75초에 등장하며, 시작 후 **60초**까지 잡지 못하면 패배합니다.
+- **40라운드**에는 별도 정규 보스 대신 일반보다 체력이 30% 높은 몬스터 25마리가 등장합니다. 미처치 적은 41라운드로 이월되며 생존 적 80마리 기준을 적용합니다.
+- **특수 임무**의 소환 보스는 별도로 도전할 수 있습니다. 25초 안에 처치하면 위험도에 따라 5~20G와 이번 판 전체 공격력 +3%p를 얻습니다. 공격 보너스는 최대 +15%입니다. 실패하면 격노한 보스와 증원이 필드에 남습니다. 임무 종료 후 재도전 대기는 75초입니다.
 
-## Tests
+### 정규 보스 보상
 
-- EditMode: poker-hand evaluation.
-- PlayMode: prototype scene and core-system startup smoke test.
+정규 보스를 잡으면 원하는 문양의 기물 1기 또는 무작위 문양의 기물 1기를 고릅니다. 무작위 선택에는 족보가 한 단계 올라갈 확률 20%가 적용됩니다.
 
-## Generated content
+| 라운드 | 문양 지정 | 무작위 문양 |
+| --- | --- | --- |
+| 20 | 스트레이트 | 스트레이트 80% / 플러시 20% |
+| 60 | 플러시 | 플러시 80% / 풀하우스 20% |
+| 80 이후 정규 보스 | 풀하우스 | 풀하우스 80% / 포카드 20% |
 
-`Assets/CardDefense/Generated` is created by `Card Defense > Build Prototype Project` and contains the balance asset, prefabs, and the path material.
+### 100라운드 이후 증강체
 
-## Current prototype limits
+100라운드부터 정규 보스를 처치하면 **기물 보상을 고른 뒤 증강체 1개**를 추가로 선택합니다. 선택 중에는 전투 시간이 멈춥니다.
 
-Manual placement, save data, advanced effects, final art/UI, and detailed balance tuning remain for subsequent milestones.
+| 증강체 | 효과 |
+| --- | --- |
+| 문양 공격속도 | 원하는 문양의 공격속도 +6%p. 문양별 누적 최대 +30% |
+| 문양 공격력 | 원하는 문양의 1회 피해 +8%p. 문양별 누적 최대 +40% |
+| 처치 골드 | 다음 20번의 10처치 보상에 2G씩 추가. 1회 선택당 최대 40G이며 반복 선택 시 남은 지급 횟수에 20회를 더함 |
+
+공격 증강은 현재 캐릭터와 이후 합류하는 같은 문양에 모두 적용됩니다. 이어하기에서 확정한 증강, 남은 골드 지급 횟수, 진행 중인 보상 선택을 복원합니다.
+
+## 조작
+
+| 동작 | PC | 모바일 |
+| --- | --- | --- |
+| 개별 선택 | 캐릭터 클릭 | 캐릭터 탭 |
+| 복수 선택 | 범위 드래그, Shift 또는 **복수 선택** | **복수 선택**을 켜고 캐릭터를 탭 |
+| 직접 이동 | 선택 후 전장 바닥 우클릭 | 선택 후 전장 바닥 탭 |
+| 문양별 집결 | 해당 면의 문양 표시 클릭 | 해당 면의 문양 표시 탭 |
+
+이동 중에는 새 공격을 시작하지 않으며 목표에 도착하면 공격을 재개합니다. 게임 속도는 **×1 / ×2 / ×4**로 전환할 수 있습니다.
+
+## 개발 및 검증
+
+- 규칙과 수치의 기준은 [ProbabilityDefenseRules.cs](Assets/CardDefense/Runtime/Core/ProbabilityDefenseRules.cs), 기본 모드 연결은 [GameComposition.cs](Assets/CardDefense/Runtime/Core/GameComposition.cs), 증강체 처리는 [ProbabilityDefenseSession.Augments.cs](Assets/CardDefense/Runtime/Core/ProbabilityDefenseSession.Augments.cs)에서 확인할 수 있습니다.
+- Unity Test Runner의 EditMode와 PlayMode에서 [규칙 테스트](Assets/CardDefense/Tests/EditMode/ProbabilityDefenseRulesTests.cs)와 [확률 소환 모드 테스트](Assets/CardDefense/Tests/PlayMode/ProbabilityDefenseTests.cs)를 실행할 수 있습니다. 주요 검증 항목은 40라운드 이월, 정규 보스 시간 초과, 200라운드 이후 진행, 문양 집결, 증강 상한, 보상 저장·복원입니다.
+- **Card Defense → Generate Round Balance CSV**와 **Generate Poker Probability CSV**는 구형 합성 모드의 밸런스·확률 보고서 메뉴입니다. 현재 확률 소환 모드의 증강 선택 비교는 PlayMode의 `CompareAugmentPoliciesAcrossFixedSeeds`를 사용합니다.
+- **Card Defense → Build Prototype Project**는 씬과 `Assets/CardDefense/Generated`의 밸런스 에셋 및 프리팹을 생성합니다. Android 빌드 설정은 세로 화면, IL2CPP, ARM64입니다.
+
