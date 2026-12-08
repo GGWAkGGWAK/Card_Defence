@@ -43,7 +43,7 @@ namespace CardDefense.UI
                 image.type = Image.Type.Sliced;
                 image.color = Color.white;
                 image.raycastTarget = false;
-                overlay.transform.SetAsLastSibling();
+                overlay.transform.SetAsFirstSibling();
             }
         }
 

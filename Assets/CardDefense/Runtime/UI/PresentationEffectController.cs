@@ -119,10 +119,13 @@ namespace CardDefense.UI
             duration = seconds;
             timer = seconds;
             flashColor = screen;
+            if (fusionBurst != null) fusionBurst.gameObject.SetActive(false);
             bannerColor = textColor;
             banner.text = text;
             flash.gameObject.SetActive(true);
+            flash.color = Color.clear;
             banner.gameObject.SetActive(true);
+            banner.color = new Color(textColor.r, textColor.g, textColor.b, 0f);
             flash.transform.SetAsLastSibling();
             banner.transform.SetAsLastSibling();
         }
@@ -140,6 +143,10 @@ namespace CardDefense.UI
                 bool enabled = i < count;
                 burstRays[i].gameObject.SetActive(enabled);
                 if (!enabled) continue;
+                // Redistribute active rays around a full circle, not the first part of a 12-ray fan.
+                burstRays[i].rectTransform.localRotation = Quaternion.Euler(0f, 0f, i * 360f / count);
+                burstRays[i].rectTransform.sizeDelta = new Vector2(count == 12 ? 6f : 4f,
+                    count == 12 ? (i % 2 == 0 ? 190f : 145f) : count == 8 ? 155f : 115f);
                 Color rayColor = color;
                 rayColor.a = 0f;
                 burstRays[i].color = rayColor;

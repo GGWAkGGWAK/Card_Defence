@@ -87,6 +87,17 @@ namespace CardDefense.Tests
             Object.DestroyImmediate(config);
         }
 
+        [TestCase(55, 80, 0)]
+        [TestCase(56, 80, 1)]
+        [TestCase(71, 80, 1)]
+        [TestCase(72, 80, 2)]
+        [TestCase(7, 11, 0)]
+        [TestCase(8, 11, 1)]
+        public void MonsterWarningUsesExactCountThresholds(int active, int limit, int stage)
+        {
+            Assert.AreEqual(stage, CombatThreatEvaluator.MonsterCountWarningStage(active, limit));
+        }
+
         [TestCase(0f, 100f, 0, 80, CombatThreatLevel.Danger)]
         [TestCase(100f, 100f, 0, 80, CombatThreatLevel.Stable)]
         [TestCase(1000f, 100f, 65, 80, CombatThreatLevel.Critical)]

@@ -10,6 +10,14 @@ namespace CardDefense.Combat
 
     public static class CombatThreatEvaluator
     {
+        public static int MonsterCountWarningStage(int activeMonsters, int defeatLimit)
+        {
+            if (defeatLimit <= 0) return 0;
+            long load = activeMonsters * 10L;
+            if (load >= defeatLimit * 9L) return 2;
+            return load >= defeatLimit * 7L ? 1 : 0;
+        }
+
         public static CombatThreatLevel Evaluate(float towerDps, float requiredDps,
             int activeMonsters, int defeatLimit)
         {

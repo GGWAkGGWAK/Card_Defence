@@ -51,7 +51,7 @@ namespace CardDefense.Editor
         {
             PlayerSettings.companyName = "Card Defense Studio";
             PlayerSettings.productName = "Card Defense";
-            PlayerSettings.bundleVersion = "0.2.0";
+            PlayerSettings.bundleVersion = AndroidReleaseBuild.ProductVersion;
             PlayerSettings.Android.bundleVersionCode = 2;
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.Portrait;
             PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, "com.carddefense.game");

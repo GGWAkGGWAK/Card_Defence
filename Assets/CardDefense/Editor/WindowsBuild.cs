@@ -8,6 +8,36 @@ namespace CardDefense.Editor
 {
     public static class WindowsBuild
     {
+        [MenuItem("Card Defense/Build Windows Isolated QA")]
+        public static void BuildIsolatedQa()
+        {
+            BuildIsolatedQaTo("Windows-AudioQA-20261003");
+        }
+
+        private static void BuildIsolatedQaTo(string folder)
+        {
+            string originalProduct = PlayerSettings.productName;
+            try
+            {
+                // A separate product isolates both PlayerPrefs and persistentDataPath.
+                PlayerSettings.productName = "Card Defense QA";
+                Build("CardDefense-QA.exe", BuildOptions.Development,
+                    "CARD_DEFENSE_WINDOWS_ISOLATED_QA_SUCCESS", folder);
+            }
+            finally
+            {
+                PlayerSettings.productName = originalProduct;
+            }
+        }
+
+        public static void BuildUiQa()
+        {
+            BuildIsolatedQa();
+        }
+        public static void BuildVisualQa()
+        {
+            BuildIsolatedQa();
+        }
         [MenuItem("Card Defense/Build Windows Development")]
         public static void BuildDevelopment()
         {
@@ -22,14 +52,15 @@ namespace CardDefense.Editor
                 "CARD_DEFENSE_WINDOWS_RELEASE_SUCCESS");
         }
 
-        private static void Build(string fileName, BuildOptions options, string marker)
+        private static void Build(string fileName, BuildOptions options, string marker, string folder = "Windows")
         {
             string outputDirectory = Path.GetFullPath(Path.Combine(Application.dataPath,
-                "../Builds/Windows"));
+                "../Builds/" + folder));
             Directory.CreateDirectory(outputDirectory);
             string outputPath = Path.Combine(outputDirectory, fileName);
 
             PlayerSettings.defaultScreenWidth = 540;
+            PlayerSettings.bundleVersion = AndroidReleaseBuild.ProductVersion;
             PlayerSettings.defaultScreenHeight = 960;
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
             PlayerSettings.resizableWindow = true;

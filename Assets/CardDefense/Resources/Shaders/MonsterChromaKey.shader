@@ -61,11 +61,13 @@ Shader "CardDefense/MonsterChromaKey"
 
             fixed4 frag(v2f input) : SV_Target
             {
-                fixed4 color = tex2D(_MainTex, input.uv) * input.color;
-                float keyDistance = distance(color.rgb, _KeyColor.rgb);
-                float pinkDominance = min(color.r, color.b) - color.g;
+                // Key the source, not the hit/death tint: tinting pink first exposes the rectangle.
+                fixed4 source = tex2D(_MainTex, input.uv);
+                float keyDistance = distance(source.rgb, _KeyColor.rgb);
+                float pinkDominance = min(source.r, source.b) - source.g;
                 float chromaMask = smoothstep(0.48, 0.68, pinkDominance);
                 float distanceMask = 1.0 - smoothstep(_Tolerance, _Tolerance + _Softness, keyDistance);
+                fixed4 color = source * input.color;
                 color.a *= 1.0 - max(chromaMask, distanceMask);
                 return color;
             }

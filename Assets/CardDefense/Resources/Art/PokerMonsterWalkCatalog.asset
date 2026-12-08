@@ -1,0 +1,226 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a6251ecd5966414db51318ef17398445, type: 3}
+  m_Name: PokerMonsterWalkCatalog
+  m_EditorClassIdentifier:
+  spriteMaterial: {fileID: 2100000, guid: 9dfc825aed78fcd4ba02077103263b40, type: 2}
+  walks:
+  - key: Boss_020_Jack_Spades
+    frames:
+    - {fileID: 21300000, guid: 57c57f16e2df4222afbf274ce5961706, type: 3}
+    - {fileID: 21300000, guid: 68c1c550d5c141f482754ab8cbb7ad3a, type: 3}
+    - {fileID: 21300000, guid: 8d255fbb0ff34ca0a0de99c9ae3fc2a4, type: 3}
+    - {fileID: 21300000, guid: 68c1c550d5c141f482754ab8cbb7ad3a, type: 3}
+    - {fileID: 21300000, guid: 68c1c550d5c141f482754ab8cbb7ad3a, type: 3}
+    times:
+    - 0
+    - 0.2
+    - 0.4
+    - 0.6
+    - 0.76666665
+    duration: 0.8
+  - key: Boss_060_Queen_Diamonds
+    frames:
+    - {fileID: 21300000, guid: 6355313d23334569875a3151e54ba98e, type: 3}
+    - {fileID: 21300000, guid: 2d50a8922d3d4558b5b628e22bd14d88, type: 3}
+    - {fileID: 21300000, guid: 728be6c092a349c3b487f1e0b9364315, type: 3}
+    - {fileID: 21300000, guid: 2d50a8922d3d4558b5b628e22bd14d88, type: 3}
+    - {fileID: 21300000, guid: 2d50a8922d3d4558b5b628e22bd14d88, type: 3}
+    times:
+    - 0
+    - 0.2
+    - 0.4
+    - 0.6
+    - 0.76666665
+    duration: 0.8
+  - key: Boss_080_King_Hearts
+    frames:
+    - {fileID: 21300000, guid: 0a95e33127f5423c8d2ce752026f12bb, type: 3}
+    - {fileID: 21300000, guid: 416ff745b92148a59b47aaa3bb317c42, type: 3}
+    - {fileID: 21300000, guid: 78f012c7c12c462b8fe7a044d67a57cc, type: 3}
+    - {fileID: 21300000, guid: 416ff745b92148a59b47aaa3bb317c42, type: 3}
+    - {fileID: 21300000, guid: 416ff745b92148a59b47aaa3bb317c42, type: 3}
+    times:
+    - 0
+    - 0.2
+    - 0.4
+    - 0.6
+    - 0.76666665
+    duration: 0.8
+  - key: Boss_100_Red_Spade_Chip
+    frames:
+    - {fileID: 21300000, guid: 7df6af069d1d49a3bd88e89c5e90a224, type: 3}
+    - {fileID: 21300000, guid: 1c01d085822c40b6a36b401170f3c02f, type: 3}
+    - {fileID: 21300000, guid: b6685817118341858ac1b8a78e2a0111, type: 3}
+    - {fileID: 21300000, guid: 1c01d085822c40b6a36b401170f3c02f, type: 3}
+    - {fileID: 21300000, guid: 1c01d085822c40b6a36b401170f3c02f, type: 3}
+    times:
+    - 0
+    - 0.2
+    - 0.4
+    - 0.6
+    - 0.76666665
+    duration: 0.8
+  - key: Boss_120_Green_Club_Chip
+    frames:
+    - {fileID: 21300000, guid: 261384fd09994067a0233766ad60e5fc, type: 3}
+    - {fileID: 21300000, guid: 08c48a8b0c1d4b6e91455d9791d18b63, type: 3}
+    - {fileID: 21300000, guid: 84d3678c1c164c19a94ceea13ae807db, type: 3}
+    - {fileID: 21300000, guid: 08c48a8b0c1d4b6e91455d9791d18b63, type: 3}
+    - {fileID: 21300000, guid: 08c48a8b0c1d4b6e91455d9791d18b63, type: 3}
+    times:
+    - 0
+    - 0.2
+    - 0.4
+    - 0.6
+    - 0.76666665
+    duration: 0.8
+  - key: Boss_140_Black_Gold_Diamond_Chip
+    frames:
+    - {fileID: 21300000, guid: 6e7efc7bd51e4852ac0e81051f698b1f, type: 3}
+    - {fileID: 21300000, guid: bde23909debd48c0a36dce3206941428, type: 3}
+    - {fileID: 21300000, guid: dd31d4dfeebd49da99c63fedc05a6e3a, type: 3}
+    - {fileID: 21300000, guid: bde23909debd48c0a36dce3206941428, type: 3}
+    - {fileID: 21300000, guid: bde23909debd48c0a36dce3206941428, type: 3}
+    times:
+    - 0
+    - 0.2
+    - 0.4
+    - 0.6
+    - 0.76666665
+    duration: 0.8
+  - key: Boss_160_Blue_King_Spades
+    frames:
+    - {fileID: 21300000, guid: 869ec0cd46e64140994a5dfcfe67359f, type: 3}
+    - {fileID: 21300000, guid: bf8efec6ce824b87b0487c7c058dfa0a, type: 3}
+    - {fileID: 21300000, guid: 3af80172782a48af8bf7ddae532317e4, type: 3}
+    - {fileID: 21300000, guid: bf8efec6ce824b87b0487c7c058dfa0a, type: 3}
+    - {fileID: 21300000, guid: bf8efec6ce824b87b0487c7c058dfa0a, type: 3}
+    times:
+    - 0
+    - 0.2
+    - 0.4
+    - 0.6
+    - 0.76666665
+    duration: 0.8
+  - key: Boss_180_Crimson_Ace_Hearts
+    frames:
+    - {fileID: 21300000, guid: acf08f100ada4945b2b24121bbc0531c, type: 3}
+    - {fileID: 21300000, guid: 4933d8d06cb14c81a5664b9f86c01090, type: 3}
+    - {fileID: 21300000, guid: ae9498b1ea8d410fab4341b05d6890bd, type: 3}
+    - {fileID: 21300000, guid: 4933d8d06cb14c81a5664b9f86c01090, type: 3}
+    - {fileID: 21300000, guid: 4933d8d06cb14c81a5664b9f86c01090, type: 3}
+    times:
+    - 0
+    - 0.2
+    - 0.4
+    - 0.6
+    - 0.76666665
+    duration: 0.8
+  - key: Boss_200_Black_Gold_Ace_Spades
+    frames:
+    - {fileID: 21300000, guid: 787d61a25e31483ea2d9d48db09a34e1, type: 3}
+    - {fileID: 21300000, guid: 2be49287ac2045a59cdcd1aeeb1eaa1a, type: 3}
+    - {fileID: 21300000, guid: d2c070054bcb450ca3d48fab837b0bba, type: 3}
+    - {fileID: 21300000, guid: 2be49287ac2045a59cdcd1aeeb1eaa1a, type: 3}
+    - {fileID: 21300000, guid: 2be49287ac2045a59cdcd1aeeb1eaa1a, type: 3}
+    times:
+    - 0
+    - 0.2
+    - 0.4
+    - 0.6
+    - 0.76666665
+    duration: 0.8
+  - key: Mission_Boss_Joker
+    frames:
+    - {fileID: 21300000, guid: cb200a27c2304274ba6b4d498626fe98, type: 3}
+    - {fileID: 21300000, guid: 2493cfac4911446da787eacafc81592b, type: 3}
+    - {fileID: 21300000, guid: edf6395a7595428e9149aeaea1faeb1f, type: 3}
+    - {fileID: 21300000, guid: 2493cfac4911446da787eacafc81592b, type: 3}
+    - {fileID: 21300000, guid: 2493cfac4911446da787eacafc81592b, type: 3}
+    times:
+    - 0
+    - 0.13333334
+    - 0.26666668
+    - 0.40000004
+    - 0.5
+    duration: 0.53333336
+  - key: Normal_Ace_Clubs
+    frames:
+    - {fileID: 21300000, guid: 635501a30e174785933ed957e83899d5, type: 3}
+    - {fileID: 21300000, guid: 05bdc8f0628f488682da5563a3d41a93, type: 3}
+    - {fileID: 21300000, guid: ab59c8ecba894031a80b6602aaadde90, type: 3}
+    - {fileID: 21300000, guid: 05bdc8f0628f488682da5563a3d41a93, type: 3}
+    - {fileID: 21300000, guid: 05bdc8f0628f488682da5563a3d41a93, type: 3}
+    times:
+    - 0
+    - 0.13333334
+    - 0.26666668
+    - 0.40000004
+    - 0.5
+    duration: 0.53333336
+  - key: Normal_Ace_Diamonds
+    frames:
+    - {fileID: 21300000, guid: 3320d5f37f9244319904a035927cf4e2, type: 3}
+    - {fileID: 21300000, guid: d30ff2b7477848b5ab6b008eb1a18656, type: 3}
+    - {fileID: 21300000, guid: 395e7afd4a324ab9bdc03b865f8a053f, type: 3}
+    - {fileID: 21300000, guid: d30ff2b7477848b5ab6b008eb1a18656, type: 3}
+    - {fileID: 21300000, guid: d30ff2b7477848b5ab6b008eb1a18656, type: 3}
+    times:
+    - 0
+    - 0.13333334
+    - 0.26666668
+    - 0.40000004
+    - 0.5
+    duration: 0.53333336
+  - key: Normal_Ace_Hearts
+    frames:
+    - {fileID: 21300000, guid: 72393f525cfe4e88a47a747416169f1d, type: 3}
+    - {fileID: 21300000, guid: 912e5c668df3441ca7fcb004f12bf310, type: 3}
+    - {fileID: 21300000, guid: 72eb6668b8014c7aaa1525181e39c4a3, type: 3}
+    - {fileID: 21300000, guid: 912e5c668df3441ca7fcb004f12bf310, type: 3}
+    - {fileID: 21300000, guid: 912e5c668df3441ca7fcb004f12bf310, type: 3}
+    times:
+    - 0
+    - 0.13333334
+    - 0.26666668
+    - 0.40000004
+    - 0.5
+    duration: 0.53333336
+  - key: Normal_Ace_Spades
+    frames:
+    - {fileID: 21300000, guid: e088285bcdc8493c8c5df882a4436e1c, type: 3}
+    - {fileID: 21300000, guid: 819554e9a44a4eb8b4e682c890f3acd4, type: 3}
+    - {fileID: 21300000, guid: 96e062e9596f4012b0eade42d8817749, type: 3}
+    - {fileID: 21300000, guid: 819554e9a44a4eb8b4e682c890f3acd4, type: 3}
+    - {fileID: 21300000, guid: 819554e9a44a4eb8b4e682c890f3acd4, type: 3}
+    times:
+    - 0
+    - 0.13333334
+    - 0.26666668
+    - 0.40000004
+    - 0.5
+    duration: 0.53333336
+  - key: Round_040_Purple_Chip
+    frames:
+    - {fileID: 21300000, guid: 53451855696445bdbc7d6eb4ba1fbe1e, type: 3}
+    - {fileID: 21300000, guid: 7321c227b1a841e48d3c51283908d982, type: 3}
+    - {fileID: 21300000, guid: 13d63f25049d4e0f810e9f1690f7d4d7, type: 3}
+    - {fileID: 21300000, guid: 7321c227b1a841e48d3c51283908d982, type: 3}
+    - {fileID: 21300000, guid: 7321c227b1a841e48d3c51283908d982, type: 3}
+    times:
+    - 0
+    - 0.16666667
+    - 0.33333334
+    - 0.5
+    - 0.6333333
+    duration: 0.6666667

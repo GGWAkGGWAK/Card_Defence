@@ -14,6 +14,138 @@ namespace CardDefense.Editor
     {
         private const string ConfigPath = "Assets/CardDefense/Generated/GameBalanceConfig.asset";
 
+        [System.Serializable]
+        private sealed class MaterialAudit
+        {
+            public int round, seeds, availableGoldBeforeRound;
+            public float requiredDps, bossHealth, p10Dps, medianDps, p90Dps;
+            public float p10Coverage, medianCoverage, p90Coverage;
+            public float averageSummons, averageFusions, averageGoldRemaining;
+        }
+
+        [System.Serializable]
+        private sealed class MaterialAuditReport
+        {
+            public string model = "Material-constrained static power estimate, NOT survival probability";
+            public string assumptions = "All previous waves killed; 50% gold summon budget; fill 12 slots then choose highest fusion DPS from legal raw five-card combinations; no sales, quests, growth, range downtime or carried monsters; spend remaining gold on best marginal DPS/cost upgrades. 128 paired seeds.";
+            public MaterialAudit[] checkpoints;
+        }
+
+        private struct AuditTower
+        {
+            public PlayingCard card;
+            public PokerHand hand;
+            public float damage;
+            public bool fused;
+        }
+
+        public static void GenerateMaterialAudit()
+        {
+            var config = AssetDatabase.LoadAssetAtPath<GameBalanceConfig>(ConfigPath);
+            if (config == null) throw new FileNotFoundException(ConfigPath);
+            var report = new MaterialAuditReport { checkpoints = new MaterialAudit[3] };
+            for (int checkpoint = 0; checkpoint < 3; checkpoint++)
+            {
+                int round = (checkpoint + 1) * 10;
+                int budget = config.startingGold;
+                for (int previous = 1; previous < round; previous++)
+                    budget += AdjustedRoundBalanceCalculator.Calculate(config, previous).PotentialGold;
+                var balance = AdjustedRoundBalanceCalculator.Calculate(config, round);
+                var row = new MaterialAudit { round = round, seeds = 128,
+                    availableGoldBeforeRound = budget, requiredDps = balance.RequiredDps, bossHealth = balance.BossHealth };
+                var powers = new float[row.seeds];
+                for (int seed = 0; seed < row.seeds; seed++)
+                {
+                    var random = new System.Random(20261003 + seed);
+                    var field = new System.Collections.Generic.List<AuditTower>(12);
+                    int gold = budget, spentOnSummons = 0, summons = 0, fusions = 0;
+                    while (true)
+                    {
+                        if (field.Count == 12)
+                        {
+                            if (!TryAuditFusion(config, field)) break;
+                            fusions++;
+                        }
+                        int cost = CardSummonController.CalculateSummonCost(config, field.Count);
+                        if (spentOnSummons + cost > budget / 2 || gold < cost) break;
+                        var card = new PlayingCard((CardSuit)random.Next(4), (CardRank)random.Next(2, 15));
+                        field.Add(new AuditTower { card = card, hand = PokerHand.High,
+                            damage = PokerCombatMath.BaseDamage(config, card.Rank) });
+                        gold -= cost;
+                        spentOnSummons += cost;
+                        summons++;
+                    }
+                    var levels = new int[10];
+                    for (int purchase = 0; purchase < 500; purchase++)
+                    {
+                        int best = -1, price = 0;
+                        float efficiency = 0f;
+                        for (int tier = 0; tier < levels.Length; tier++)
+                        {
+                            var hand = (PokerHand)tier;
+                            int cost = EndlessBalanceSimulator.CalculateUpgradeCost(config, hand, levels[tier]);
+                            if (cost > gold) continue;
+                            float gain = 0f;
+                            foreach (var tower in field)
+                                if (tower.hand == hand) gain += PokerCombatMath.EstimatedDps(config, tower.damage, hand, levels[tier]) * config.handUpgradeDamageStep;
+                            if (gain / cost <= efficiency) continue;
+                            efficiency = gain / cost; best = tier; price = cost;
+                        }
+                        if (best < 0) break;
+                        levels[best]++; gold -= price;
+                    }
+                    foreach (var tower in field)
+                        powers[seed] += PokerCombatMath.EstimatedDps(config, tower.damage, tower.hand, levels[(int)tower.hand]);
+                    if (summons - 4 * fusions != field.Count || field.Count > 12 || gold < 0)
+                        throw new System.InvalidOperationException("Material/gold conservation failed");
+                    row.averageSummons += summons / (float)row.seeds;
+                    row.averageFusions += fusions / (float)row.seeds;
+                    row.averageGoldRemaining += gold / (float)row.seeds;
+                }
+                System.Array.Sort(powers);
+                row.p10Dps = powers[12]; row.medianDps = (powers[63] + powers[64]) * 0.5f; row.p90Dps = powers[115];
+                row.p10Coverage = row.p10Dps / row.requiredDps;
+                row.medianCoverage = row.medianDps / row.requiredDps;
+                row.p90Coverage = row.p90Dps / row.requiredDps;
+                report.checkpoints[checkpoint] = row;
+            }
+            string directory = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Docs", "Balance");
+            Directory.CreateDirectory(directory);
+            string path = Path.Combine(directory, "material_audit_20261003.json");
+            File.WriteAllText(path, JsonUtility.ToJson(report, true), new UTF8Encoding(false));
+            Debug.Log("CARD_DEFENSE_MATERIAL_AUDIT_SUCCESS: " + path);
+        }
+
+        private static bool TryAuditFusion(GameBalanceConfig config, System.Collections.Generic.List<AuditTower> field)
+        {
+            var raw = new System.Collections.Generic.List<int>();
+            for (int i = 0; i < field.Count; i++) if (!field[i].fused) raw.Add(i);
+            var cards = new PlayingCard[5];
+            int[] best = null;
+            PokerHand bestHand = PokerHand.High;
+            float bestPower = -1f, bestDamage = 0f;
+            for (int a = 0; a < raw.Count - 4; a++)
+            for (int b = a + 1; b < raw.Count - 3; b++)
+            for (int c = b + 1; c < raw.Count - 2; c++)
+            for (int d = c + 1; d < raw.Count - 1; d++)
+            for (int e = d + 1; e < raw.Count; e++)
+            {
+                cards[0] = field[raw[a]].card; cards[1] = field[raw[b]].card;
+                cards[2] = field[raw[c]].card; cards[3] = field[raw[d]].card; cards[4] = field[raw[e]].card;
+                if (!PokerMergeRules.CanMerge(cards)) continue;
+                PokerHand hand = PokerHandEvaluator.Evaluate(cards);
+                float damage = PokerFusionCombatCalculator.Calculate(config, cards, hand).BaseDamage;
+                float power = PokerCombatMath.EstimatedDps(config, damage, hand, 0);
+                if (power <= bestPower) continue;
+                bestPower = power; bestHand = hand; bestDamage = damage;
+                best = new[] { raw[a], raw[b], raw[c], raw[d], raw[e] };
+            }
+            if (best == null) return false;
+            for (int i = 4; i >= 0; i--) field.RemoveAt(best[i]);
+            field.Add(new AuditTower { fused = true, hand = bestHand, damage = bestDamage });
+            return true;
+        }
+
         [MenuItem("Card Defense/Generate Round Balance CSV")]
         public static void GenerateDefault()
         {

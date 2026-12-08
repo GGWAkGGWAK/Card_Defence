@@ -4,6 +4,12 @@ namespace CardDefense.Enemies
 {
     public sealed class MonsterHealthBar : MonoBehaviour
     {
+        private static readonly System.Collections.Generic.List<MonsterHealthBar> visibleBars =
+            new System.Collections.Generic.List<MonsterHealthBar>(128);
+        private float visibilityCheck;
+        private static int bossLayoutFrame = -1;
+        private Camera viewCamera;
+        public bool IsBarVisible => frameRenderer != null && frameRenderer.enabled;
         private static Sprite sharedSprite;
         private GameObject root;
         private SpriteRenderer frameRenderer;
@@ -11,6 +17,10 @@ namespace CardDefense.Enemies
         private SpriteRenderer fillRenderer;
         private TextMesh nameLabel;
         private TextMesh typeIcon;
+        private MeshRenderer nameRenderer;
+        private MeshRenderer iconRenderer;
+        private Vector3 worldOffset;
+        public Transform DisplayRoot => root != null ? root.transform : null;
         private MonsterArchetype archetype;
         private Color healthyColor;
         private float barWidth;
@@ -24,7 +34,8 @@ namespace CardDefense.Enemies
         private void Awake()
         {
             root = new GameObject("HealthBar");
-            root.transform.SetParent(transform, false);
+            // A world-space sibling must not inherit spawn/hit/death squash (including zero scale).
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root, gameObject.scene);
             frameRenderer = CreatePart("Frame", root.transform,
                 new Color(0.88f, 0.78f, 0.46f, 0.98f));
             backgroundRenderer = CreatePart("Background", root.transform,
@@ -32,33 +43,162 @@ namespace CardDefense.Enemies
             fillRenderer = CreatePart("Fill", root.transform, Color.green);
             nameLabel = CreateText("TypeName", root.transform, 28, 0.065f);
             typeIcon = CreateText("TypeIcon", root.transform, 31, 0.075f);
+            nameRenderer = nameLabel.GetComponent<MeshRenderer>();
+            iconRenderer = typeIcon.GetComponent<MeshRenderer>();
             root.SetActive(false);
         }
 
         private void LateUpdate()
         {
             if (root == null || !root.activeSelf) return;
-            root.transform.rotation = Quaternion.identity;
+            if (IsBossStyle) LayoutBossDisplays();
+            else ResetDisplayTransform();
             int baseOrder = 200 - Mathf.RoundToInt(transform.position.y * 10f);
             frameRenderer.sortingOrder = baseOrder + 3;
             backgroundRenderer.sortingOrder = baseOrder + 4;
             fillRenderer.sortingOrder = baseOrder + 5;
-            nameLabel.GetComponent<MeshRenderer>().sortingOrder = baseOrder + 6;
-            typeIcon.GetComponent<MeshRenderer>().sortingOrder = baseOrder + 7;
+            nameRenderer.sortingOrder = baseOrder + 6;
+            iconRenderer.sortingOrder = baseOrder + 7;
+            if (Time.unscaledTime >= visibilityCheck)
+            {
+                visibilityCheck = Time.unscaledTime + 0.15f;
+                RefreshVisibility();
+            }
+        }
+
+        private void ResetDisplayTransform()
+        {
+            root.transform.rotation = Quaternion.identity;
+            root.transform.position = transform.position + worldOffset;
+            root.transform.localScale = Vector3.one;
+        }
+
+        private Bounds GetDisplayBounds()
+        {
+            Bounds bounds = frameRenderer.bounds;
+            bounds.Encapsulate(nameRenderer.bounds);
+            bounds.Encapsulate(iconRenderer.bounds);
+            return bounds;
+        }
+
+        private Rect GetViewportBounds()
+        {
+            Bounds bounds = GetDisplayBounds();
+            Vector3 min = viewCamera.WorldToViewportPoint(bounds.min);
+            Vector3 max = viewCamera.WorldToViewportPoint(bounds.max);
+            return Rect.MinMaxRect(min.x, min.y, max.x, max.y);
+        }
+
+        private static void LayoutBossDisplays()
+        {
+            if (bossLayoutFrame == Time.frameCount) return;
+            bossLayoutFrame = Time.frameCount;
+            // Registration order is stable for each spawn; layout once per rendered frame,
+            // independent of MonoBehaviour update order and the gameplay speed setting.
+            for (int i = 0; i < visibleBars.Count; i++)
+            {
+                var bar = visibleBars[i];
+                if (bar == null || !bar.IsBossStyle || bar.root == null || !bar.root.activeSelf) continue;
+                bar.ResetDisplayTransform();
+                bar.KeepBossDisplayInsideCombatArea();
+                if (bar.viewCamera == null || !bar.viewCamera.orthographic) continue;
+                Rect original = bar.GetViewportBounds();
+                float step = original.height + 0.008f;
+                for (int candidate = 0; candidate < 65; candidate++)
+                {
+                    int row = (candidate + 1) / 2;
+                    float offset = row * step * (candidate % 2 == 0 ? 1f : -1f);
+                    Rect target = original;
+                    target.y += offset;
+                    if (target.yMin < 0.2299f || target.yMax > 0.7601f) continue;
+                    bool overlaps = false;
+                    for (int j = 0; j < i; j++)
+                    {
+                        var previous = visibleBars[j];
+                        if (previous == null || !previous.IsBossStyle || previous.root == null ||
+                            !previous.root.activeSelf || previous.viewCamera != bar.viewCamera) continue;
+                        Rect occupied = previous.GetViewportBounds();
+                        occupied.yMin -= 0.004f;
+                        occupied.yMax += 0.004f;
+                        if (target.Overlaps(occupied)) { overlaps = true; break; }
+                    }
+                    if (overlaps) continue;
+                    Vector3 anchor = bar.viewCamera.WorldToViewportPoint(bar.root.transform.position);
+                    anchor.y += offset;
+                    bar.root.transform.position = bar.viewCamera.ViewportToWorldPoint(anchor);
+                    break;
+                }
+            }
+        }
+
+        private void RefreshVisibility()
+        {
+            bool dense = visibleBars.Count >= 24;
+            bool show = IsBossStyle || !dense || DisplayedNormalizedHealth < 0.999f;
+            if (show && dense && !IsBossStyle)
+            {
+                for (int i = 0; i < visibleBars.Count; i++)
+                {
+                    var other = visibleBars[i];
+                    if (other == null || other == this ||
+                        (!other.IsBossStyle && other.DisplayedNormalizedHealth >= 0.999f)) continue;
+                    Vector3 delta = (other.transform.position + other.worldOffset) - (transform.position + worldOffset);
+                    if (Mathf.Abs(delta.x) > 1.25f || Mathf.Abs(delta.y) > 0.32f) continue;
+                    if (other.IsBossStyle || other.GetInstanceID() < GetInstanceID()) { show = false; break; }
+                }
+            }
+            if (viewCamera == null) viewCamera = Camera.main;
+            if (viewCamera != null && !IsBossStyle)
+            {
+                Vector3 screen = viewCamera.WorldToViewportPoint(root.transform.position);
+                show &= screen.y > 0.23f && screen.y < 0.76f;
+            }
+            frameRenderer.enabled = backgroundRenderer.enabled = fillRenderer.enabled = show;
+            nameRenderer.enabled = iconRenderer.enabled = show && (!dense || IsBossStyle);
+        }
+
+        private void KeepBossDisplayInsideCombatArea()
+        {
+            if (viewCamera == null) viewCamera = Camera.main;
+            if (viewCamera == null || !viewCamera.orthographic) return;
+
+            // Reserve the top HUD and bottom actions. Include the name and icon, not just the bar.
+            Bounds bounds = frameRenderer.bounds;
+            bounds.Encapsulate(nameRenderer.bounds);
+            bounds.Encapsulate(iconRenderer.bounds);
+            Vector3 lower = viewCamera.WorldToViewportPoint(bounds.min);
+            Vector3 upper = viewCamera.WorldToViewportPoint(bounds.max);
+            float width = Mathf.Abs(upper.x - lower.x);
+            float height = Mathf.Abs(upper.y - lower.y);
+            float fit = Mathf.Min(1f, 0.92f / Mathf.Max(width, 0.001f),
+                0.53f / Mathf.Max(height, 0.001f));
+            root.transform.localScale = Vector3.one * fit;
+            bounds = frameRenderer.bounds;
+            bounds.Encapsulate(nameRenderer.bounds);
+            bounds.Encapsulate(iconRenderer.bounds);
+            lower = viewCamera.WorldToViewportPoint(bounds.min);
+            upper = viewCamera.WorldToViewportPoint(bounds.max);
+            float dx = lower.x < 0.04f ? 0.04f - lower.x : upper.x > 0.96f ? 0.96f - upper.x : 0f;
+            float dy = lower.y < 0.23f ? 0.23f - lower.y : upper.y > 0.76f ? 0.76f - upper.y : 0f;
+            Vector3 current = viewCamera.WorldToViewportPoint(root.transform.position);
+            root.transform.position = viewCamera.ViewportToWorldPoint(current + new Vector3(dx, dy, 0f));
         }
 
         public void Show(MonsterArchetype style)
         {
             if (root == null) return;
             archetype = style;
+            if (!visibleBars.Contains(this)) visibleBars.Add(this);
+            bossLayoutFrame = -1;
+            visibilityCheck = 0f;
             DisplayName = GetDisplayName(style);
             healthyColor = GetHealthyColor(style);
             barWidth = style == MonsterArchetype.Boss ? 1.42f :
                 style == MonsterArchetype.Tank ? 1.12f : 0.96f;
             barHeight = style == MonsterArchetype.Boss ? 0.13f : 0.09f;
 
-            root.transform.localPosition = style == MonsterArchetype.Boss
-                ? new Vector3(0f, 0.86f, -0.2f)
+            worldOffset = style == MonsterArchetype.Boss
+                ? new Vector3(0f, 1.05f, -0.2f)
                 : style == MonsterArchetype.Tank
                     ? new Vector3(0f, 0.75f, -0.2f)
                     : new Vector3(0f, 0.69f, -0.2f);
@@ -103,7 +243,16 @@ namespace CardDefense.Enemies
 
         public void Hide()
         {
+            visibleBars.Remove(this);
+            bossLayoutFrame = -1;
             if (root != null) root.SetActive(false);
+        }
+
+        private void OnDisable() { Hide(); }
+
+        private void OnDestroy()
+        {
+            if (root != null) Destroy(root);
         }
 
         private static SpriteRenderer CreatePart(string name, Transform parent, Color color)

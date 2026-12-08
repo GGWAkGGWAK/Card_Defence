@@ -12,6 +12,9 @@ namespace CardDefense.Core
     public sealed class RunStatisticsService : MonoBehaviour
     {
         private static readonly int[] CheckpointRounds = { 10, 20, 30, 50 };
+#if UNITY_EDITOR
+        public static bool EditorSuppressExport;
+#endif
 
         public int HighestRound { get; private set; }
         public int MonstersDefeated { get; private set; }
@@ -269,6 +272,9 @@ namespace CardDefense.Core
 
         private void ExportBalanceReport()
         {
+#if UNITY_EDITOR
+            if (EditorSuppressExport) return;
+#endif
             try
             {
                 string directory = Path.Combine(Application.persistentDataPath, "BalanceLogs");

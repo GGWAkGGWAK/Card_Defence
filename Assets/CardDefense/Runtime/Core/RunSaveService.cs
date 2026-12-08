@@ -39,6 +39,7 @@ namespace CardDefense.Core
         private BossQuestController bossQuest;
         private float saveTimer;
         private bool configured;
+        private string instanceSaveKey;
 
         public void Configure(EconomyService economyService, PokerProgressionService progressionService,
             RunModifierService modifierService, RunStatisticsService statisticsService,
@@ -46,6 +47,7 @@ namespace CardDefense.Core
             WaveDirector waveDirector, GrowthChoiceController growthController,
             BossQuestController bossQuestController)
         {
+            instanceSaveKey = ActiveSaveKey;
             economy = economyService;
             progression = progressionService;
             modifiers = modifierService;
@@ -104,13 +106,13 @@ namespace CardDefense.Core
                 Towers = summon.CaptureTowers(),
                 Monsters = monsters.CaptureMonsters()
             };
-            PlayerPrefs.SetString(ActiveSaveKey, JsonUtility.ToJson(data));
+            PlayerPrefs.SetString(instanceSaveKey, JsonUtility.ToJson(data));
             PlayerPrefs.Save();
         }
 
         public bool TryRestore()
         {
-            string json = PlayerPrefs.GetString(ActiveSaveKey, string.Empty);
+            string json = PlayerPrefs.GetString(instanceSaveKey, string.Empty);
             if (string.IsNullOrEmpty(json)) return false;
             RunSaveData data = JsonUtility.FromJson<RunSaveData>(json);
             if (data == null || data.Version != 1 || data.Wave == null) return false;

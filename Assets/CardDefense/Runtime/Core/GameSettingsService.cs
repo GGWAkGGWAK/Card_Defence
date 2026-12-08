@@ -55,8 +55,6 @@ namespace CardDefense.Core
         private WaveDirector waves;
         private GrowthChoiceController growth;
         private CombatEffectSystem combatEffects;
-        private bool regularBossMusic;
-        private bool challengeBossMusic;
         private bool bossMusicRequested;
 
         public void Configure(CardSummonController summonController,
@@ -105,6 +103,7 @@ namespace CardDefense.Core
             upgradeClip = CreateEffect("Upgrade", 0.26f, new[] { 659.25f, 987.77f, 1318.51f }, 1.18f, 0.025f);
             alertClip = CreateEffect("BossAlert", 0.72f, new[] { 82.41f, 123.47f, 164.81f }, 0.76f, 0.08f);
             defeatClip = CreateEffect("Defeat", 0.9f, new[] { 220f, 174.61f, 130.81f }, 0.55f, 0.045f);
+            RefreshBossMusicRequest();
             ApplyBgm();
             if (combatEffects != null) combatEffects.SetAudio(SfxEnabled, SfxVolume);
 
@@ -136,6 +135,16 @@ namespace CardDefense.Core
                 waves.GameLost -= HandleGameLost;
             }
             if (growth != null) growth.ChoiceSelected -= HandleGrowthSelected;
+            if (bgmSource != null) { bgmSource.Stop(); Destroy(bgmSource.clip); }
+            if (bossBgmSource != null) { bossBgmSource.Stop(); Destroy(bossBgmSource.clip); }
+            if (sfxSource != null) sfxSource.Stop();
+            Destroy(summonClip);
+            Destroy(mergeClip);
+            Destroy(rareMergeClip);
+            Destroy(legendaryMergeClip);
+            Destroy(upgradeClip);
+            Destroy(alertClip);
+            Destroy(defeatClip);
         }
 
         public void SetBgmEnabled(bool enabled)
@@ -204,7 +213,6 @@ namespace CardDefense.Core
         private void HandleRoundChanged(int round)
         {
             if (round % 10 != 0) return;
-            regularBossMusic = true;
             RefreshBossMusicRequest();
             Play(alertClip);
             Vibrate();
@@ -214,7 +222,6 @@ namespace CardDefense.Core
 
         private void HandleChallengeBossSpawned()
         {
-            challengeBossMusic = true;
             RefreshBossMusicRequest();
             Play(alertClip);
             Vibrate();
@@ -222,20 +229,16 @@ namespace CardDefense.Core
 
         private void HandleChallengeBossDefeated()
         {
-            challengeBossMusic = false;
             RefreshBossMusicRequest();
         }
 
         private void HandleRegularBossDefeated(int round, float killSeconds)
         {
-            regularBossMusic = false;
             RefreshBossMusicRequest();
         }
 
         private void HandleGameLost()
         {
-            regularBossMusic = false;
-            challengeBossMusic = false;
             RefreshBossMusicRequest();
             Play(defeatClip);
             Vibrate();
@@ -263,6 +266,7 @@ namespace CardDefense.Core
 
         private void Update()
         {
+            RefreshBossMusicRequest();
             if (BgmEnabled && BgmVolume > 0f && bgmSource != null && bgmSource.clip != null &&
                 (!bgmSource.isPlaying || bossBgmSource != null && !bossBgmSource.isPlaying)) ApplyBgm();
             ApplyBgmVolumes(false);
@@ -282,7 +286,8 @@ namespace CardDefense.Core
 
         private void RefreshBossMusicRequest()
         {
-            bossMusicRequested = regularBossMusic || challengeBossMusic;
+            bossMusicRequested = waves != null && !waves.IsGameOver &&
+                (waves.HasRegularBossEncounter || waves.HasActiveChallengeBoss || waves.IsChallengeBossDefeatPending);
         }
 
         private void ApplyBgmVolumes(bool immediate)
@@ -296,7 +301,7 @@ namespace CardDefense.Core
             bossBgmSource.volume = master * Mathf.Sqrt(BossMusicBlend);
         }
 
-        private void Vibrate()
+        internal void Vibrate()
         {
             if (!VibrationEnabled) return;
 #if UNITY_ANDROID && !UNITY_EDITOR
@@ -342,7 +347,7 @@ namespace CardDefense.Core
             return clip;
         }
 
-        private static AudioClip CreateDefenseTheme(out float signalRms, bool bossVersion)
+        internal static AudioClip CreateDefenseTheme(out float signalRms, bool bossVersion)
         {
             const int sampleRate = 22050;
             const float duration = 16f;
@@ -350,6 +355,7 @@ namespace CardDefense.Core
             int frameCount = Mathf.CeilToInt(sampleRate * duration);
             float[] data = new float[frameCount * channels];
             float[] chordRoots = { 110f, 98f, 82.41f, 87.31f };
+            float[] melodyRatios = { 2f, 2.4f, 3f, 2.4f, 3.2f, 3f, 2.4f, 2f };
             float sumSquares = 0f;
             uint noiseState = 0x9E3779B9u;
             for (int i = 0; i < frameCount; i++)
@@ -372,7 +378,6 @@ namespace CardDefense.Core
 
                 int eighth = Mathf.FloorToInt(time * 4f);
                 float eighthPhase = time * 4f - eighth;
-                float[] melodyRatios = { 2f, 2.4f, 3f, 2.4f, 3.2f, 3f, 2.4f, 2f };
                 float melodyFrequency = root * melodyRatios[eighth & 7];
                 float melodyEnvelope = Mathf.Pow(1f - eighthPhase, 3.1f);
                 float melody = Mathf.Sin(2f * Mathf.PI * melodyFrequency * time) *

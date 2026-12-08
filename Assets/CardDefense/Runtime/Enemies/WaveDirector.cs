@@ -37,6 +37,7 @@ namespace CardDefense.Enemies
             new Dictionary<Monster, BossEncounter>(8);
 
         public bool HasActiveChallengeBoss => challengeBoss != null && challengeBoss.IsAlive;
+        public bool HasRegularBossEncounter => regularBosses.Count > 0;
         public bool IsChallengeBossDefeatPending => challengeBoss != null &&
                                                      !challengeBoss.IsAlive && challengeBoss.IsDying;
         public float ChallengeBossHealthNormalized => HasActiveChallengeBoss

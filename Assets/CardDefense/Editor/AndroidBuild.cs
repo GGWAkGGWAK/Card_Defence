@@ -8,6 +8,12 @@ namespace CardDefense.Editor
 {
     public static class AndroidBuild
     {
+        public static void BuildVisualQaApk()
+        {
+            BuildApk("CardDefense-VisualQA-20260925.apk", BuildOptions.Development,
+                "CARD_DEFENSE_VISUAL_QA_APK_SUCCESS");
+        }
+
         public static void BuildDevelopmentApk()
         {
             BuildApk("CardDefense-Development.apk", BuildOptions.Development,
@@ -25,6 +31,7 @@ namespace CardDefense.Editor
             string outputDirectory = Path.GetFullPath(Path.Combine(Application.dataPath, "../Builds/Android"));
             Directory.CreateDirectory(outputDirectory);
             string outputPath = Path.Combine(outputDirectory, fileName);
+            PlayerSettings.bundleVersion = AndroidReleaseBuild.ProductVersion;
 
             BuildPlayerOptions options = new BuildPlayerOptions
             {
@@ -35,7 +42,17 @@ namespace CardDefense.Editor
                 options = buildOptions
             };
 
-            BuildReport report = BuildPipeline.BuildPlayer(options);
+            bool previousBundleSetting = EditorUserBuildSettings.buildAppBundle;
+            BuildReport report;
+            try
+            {
+                EditorUserBuildSettings.buildAppBundle = false;
+                report = BuildPipeline.BuildPlayer(options);
+            }
+            finally
+            {
+                EditorUserBuildSettings.buildAppBundle = previousBundleSetting;
+            }
             BuildSummary summary = report.summary;
             if (summary.result != BuildResult.Succeeded)
             {

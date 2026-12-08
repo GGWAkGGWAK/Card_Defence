@@ -18,6 +18,8 @@ namespace CardDefense.UI
         private Text messageText;
         private Text selectionText;
         private Text threatText;
+        private GameObject cardDetailPanel;
+        private Text cardDetailText;
         private Button summonButton;
         private Button mergeButton;
         private Button upgradeButton;
@@ -34,6 +36,10 @@ namespace CardDefense.UI
         private PlayerProfileService profile;
         private GrowthChoiceController growth;
         private RunModifierService modifiers;
+        private GameSettingsService settings;
+        private Color monsterDefaultColor;
+        private int monsterWarningStage;
+        private float nextWarningVibration;
         private float refreshTimer;
         private float selectedSpeed = 1f;
         private float bossAnnouncementTimer;
@@ -47,14 +53,22 @@ namespace CardDefense.UI
             CardSummonController summonController, CardTowerSystem towerSystem, GameBalanceConfig balance,
             RunStatisticsService runStatistics, PlayerProfileService playerProfile,
             GrowthChoiceController growthController, RunModifierService modifierService,
-            RunSaveService runSave)
+            RunSaveService runSave, GameSettingsService gameSettings)
         {
             goldText = gold;
             roundText = round;
             monsterText = alive;
+            monsterDefaultColor = alive.color;
+            settings = gameSettings;
             messageText = message;
             selectionText = selection;
             threatText = threat;
+            SetHudRect(goldText, new Vector2(0.04f, 0.95f), new Vector2(0.34f, 0.995f));
+            SetHudRect(roundText, new Vector2(0.34f, 0.95f), new Vector2(0.70f, 0.995f));
+            SetHudRect(monsterText, new Vector2(0.70f, 0.95f), new Vector2(0.96f, 0.995f));
+            SetHudRect(threatText, new Vector2(0.04f, 0.915f), new Vector2(0.96f, 0.945f));
+            SetHudRect(messageText, new Vector2(0.04f, 0.13f), new Vector2(0.96f, 0.165f));
+            SetHudRect(selectionText, new Vector2(0.04f, 0.095f), new Vector2(0.96f, 0.13f));
             summonButton = summonButtonReference;
             mergeButton = mergeButtonReference;
             upgradeButton = upgradeButtonReference;
@@ -72,6 +86,7 @@ namespace CardDefense.UI
             growth = growthController;
             modifiers = modifierService;
             messageDefaultColor = messageText.color;
+            BuildCardDetails();
 
             summonButton.onClick.AddListener(summon.BeginSummonPlacement);
             mergeButton.onClick.AddListener(summon.MergeSelected);
@@ -122,17 +137,28 @@ namespace CardDefense.UI
             if (economy == null || waves == null || monsters == null) return;
             goldText.text = "GOLD  " + economy.Gold;
             roundText.text = "ROUND  " + waves.CurrentRound + "  /  " + Mathf.CeilToInt(waves.SecondsToNextRound) + "s";
-            if (monsters.TryGetBossHealth(out float bossHealth, out float bossMaxHealth))
-            {
-                monsterText.text = "BOSS " + Mathf.CeilToInt(bossHealth) + "/" +
-                                   Mathf.CeilToInt(bossMaxHealth) + "  ·  " + monsters.ActiveCount;
-            }
-            else
-            {
-                monsterText.text = "MONSTERS  " + monsters.ActiveCount;
-            }
+            // Boss health is shown on its world-space bar; keep the loss limit readable here.
+            monsterText.text = "몬스터 " + monsters.ActiveCount + "/" + config.defeatMonsterLimit;
+            RefreshMonsterWarning();
             RefreshSelection();
             RefreshThreat();
+        }
+
+        private void RefreshMonsterWarning()
+        {
+            int stage = CombatThreatEvaluator.MonsterCountWarningStage(
+                monsters.ActiveCount, config.defeatMonsterLimit);
+            if (stage == monsterWarningStage) return;
+
+            monsterText.color = stage == 2 ? new Color(1f, 0.36f, 0.26f) :
+                stage == 1 ? new Color(1f, 0.83f, 0.26f) : monsterDefaultColor;
+            if (stage > monsterWarningStage && !waves.IsGameOver &&
+                Time.unscaledTime >= nextWarningVibration)
+            {
+                settings.Vibrate();
+                nextWarningVibration = Time.unscaledTime + 3f;
+            }
+            monsterWarningStage = stage;
         }
 
         private void RefreshThreat()
@@ -163,13 +189,82 @@ namespace CardDefense.UI
         private void RefreshSelection()
         {
             if (selectionText == null || summon == null) return;
-            selectionText.text = summon.GetSelectionSummary();
+            bool showMergePreview = !summon.IsPlacementPending && summon.SelectedCount == 5;
+            if (showMergePreview)
+                selectionText.text = summon.CanMergeSelection
+                    ? "합성 가능 · " + summon.GetMergePreviewHandName()
+                    : "합성 불가 · 동일 카드 중복";
+            else
+                selectionText.text = summon.FocusedTower != null && !summon.IsPlacementPending
+                    ? "선택 카드 상세 보기 · 강화 / 판매 / 합성" : summon.GetSelectionSummary();
+            if (cardDetailPanel != null && cardDetailPanel.activeSelf)
+                cardDetailText.text = summon.GetSelectionSummary();
             if (waves != null && !waves.IsGameOver)
             {
                 mergeButton.interactable = summon.CanMergeSelection;
                 upgradeButton.interactable = summon.CanUpgradeSelection;
                 sellButton.interactable = summon.CanSellSelection;
             }
+        }
+
+        private void BuildCardDetails()
+        {
+            var open = selectionText.gameObject.AddComponent<Button>();
+            open.targetGraphic = selectionText;
+            selectionText.raycastTarget = true;
+            cardDetailPanel = new GameObject("CardDetailPanel", typeof(RectTransform), typeof(Image));
+            cardDetailPanel.transform.SetParent(selectionText.transform.parent, false);
+            var rect = (RectTransform)cardDetailPanel.transform;
+            rect.anchorMin = new Vector2(0.06f, 0.31f);
+            rect.anchorMax = new Vector2(0.94f, 0.70f);
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            cardDetailPanel.GetComponent<Image>().color = new Color(0.015f, 0.08f, 0.10f, 0.99f);
+            cardDetailText = CreateDetailText(rect, "CardDetailText", string.Empty,
+                new Vector2(0.06f, 0.28f), new Vector2(0.94f, 0.94f));
+            cardDetailText.alignment = TextAnchor.MiddleLeft;
+            var closeObject = new GameObject("CardDetailClose", typeof(RectTransform), typeof(Image), typeof(Button));
+            closeObject.transform.SetParent(rect, false);
+            var closeRect = (RectTransform)closeObject.transform;
+            closeRect.anchorMin = new Vector2(0.20f, 0.05f);
+            closeRect.anchorMax = new Vector2(0.80f, 0.22f);
+            closeRect.offsetMin = closeRect.offsetMax = Vector2.zero;
+            closeObject.GetComponent<Image>().color = new Color(0.15f, 0.38f, 0.44f);
+            CreateDetailText(closeRect, "Label", "닫기", Vector2.zero, Vector2.one);
+            closeObject.GetComponent<Button>().onClick.AddListener(() => cardDetailPanel.SetActive(false));
+            open.onClick.AddListener(() => {
+                cardDetailText.text = summon.GetSelectionSummary();
+                cardDetailPanel.SetActive(true);
+                cardDetailPanel.transform.SetAsLastSibling();
+            });
+            cardDetailPanel.SetActive(false);
+        }
+
+        private Text CreateDetailText(Transform parent, string objectName, string value, Vector2 min, Vector2 max)
+        {
+            var child = new GameObject(objectName, typeof(RectTransform), typeof(Text));
+            child.transform.SetParent(parent, false);
+            var text = child.GetComponent<Text>();
+            text.font = selectionText.font;
+            text.fontSize = 30;
+            text.color = Color.white;
+            text.text = value;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.raycastTarget = false;
+            SetHudRect(text, min, max);
+            return text;
+        }
+
+        private static void SetHudRect(Text text, Vector2 min, Vector2 max)
+        {
+            if (text == null) return;
+            text.rectTransform.anchorMin = min;
+            text.rectTransform.anchorMax = max;
+            text.rectTransform.offsetMin = text.rectTransform.offsetMax = Vector2.zero;
+            text.resizeTextForBestFit = true;
+            text.resizeTextMinSize = 18;
+            text.resizeTextMaxSize = text.fontSize;
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.verticalOverflow = VerticalWrapMode.Truncate;
         }
 
         private void SetMessage(string message)

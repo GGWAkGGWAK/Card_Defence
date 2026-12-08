@@ -30,6 +30,10 @@ namespace CardDefense.Core
     public sealed class PlayerProfileService : MonoBehaviour
     {
         private const string SaveKey = "CardDefense.PlayerProfile.v1";
+#if UNITY_EDITOR
+        public static string EditorSaveKeyOverride;
+#endif
+        private string activeSaveKey = SaveKey;
         public PlayerProfileData Data { get; private set; }
 
         private WaveDirector waves;
@@ -39,6 +43,9 @@ namespace CardDefense.Core
         public void Configure(WaveDirector waveDirector, RunStatisticsService statistics)
         {
             waves = waveDirector;
+#if UNITY_EDITOR
+            if (!string.IsNullOrEmpty(EditorSaveKeyOverride)) activeSaveKey = EditorSaveKeyOverride;
+#endif
             run = statistics;
             Data = Load();
             waves.GameLost += HandleGameLost;
@@ -54,13 +61,13 @@ namespace CardDefense.Core
             if (recorded) return;
             recorded = true;
             Data.ApplyRun(run);
-            PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(Data));
+            PlayerPrefs.SetString(activeSaveKey, JsonUtility.ToJson(Data));
             PlayerPrefs.Save();
         }
 
-        private static PlayerProfileData Load()
+        private PlayerProfileData Load()
         {
-            string json = PlayerPrefs.GetString(SaveKey, string.Empty);
+            string json = PlayerPrefs.GetString(activeSaveKey, string.Empty);
             if (string.IsNullOrEmpty(json)) return new PlayerProfileData();
             PlayerProfileData loaded = JsonUtility.FromJson<PlayerProfileData>(json);
             return loaded ?? new PlayerProfileData();
